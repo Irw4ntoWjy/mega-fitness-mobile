@@ -10,7 +10,8 @@ import { BackgroundGlow } from "@/components/Theme/background";
 import { InnerShadowOverlay } from "@/components/Theme/inner-shadow";
 import { CommisionProgressBar } from "@/components/Trainer/commision-progress-bar";
 import { checkSession } from "@/lib/auth-session";
-import { getAuth, logout } from "@/lib/auth-storage";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getAuth, getStoredAccountDetail, logout } from "@/lib/auth-storage";
 import { fetcher } from "@/lib/fetcher";
 import { getInitials } from "@/lib/utils";
 import type { CommissionProgressItem } from "@/type/commission";
@@ -296,6 +297,16 @@ export default function Home() {
       if (res.success && res.data) detail = res.data;
     }
 
+    // fetch failed (token refresh, network): fall back to cached detail instead of blanking the profile
+    if (!detail) {
+      const cached: any = await getStoredAccountDetail().catch(() => null);
+      if (cached?.account_code === accountCode) detail = cached;
+    }
+    if (!detail) {
+      setProfileLoading(false);
+      return;
+    }
+
     setProfileName(detail?.profile_name ?? "");
     setMemberCode(detail?.account_code ?? accountCode ?? "");
     setProfileInitials(getInitials(detail?.profile_name));
@@ -351,6 +362,12 @@ export default function Home() {
             (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60);
 
           if (diffInHours <= 1) {
+            // show the tutorial only once per account
+            const seenKey = `tutorial_seen_${auth.accountDetail.account_code ?? auth.accountDetail.account_id}`;
+            try {
+              if (await AsyncStorage.getItem(seenKey)) return;
+              await AsyncStorage.setItem(seenKey, "1");
+            } catch {}
             setTimeout(() => start(), 500);
           }
         };
@@ -1244,7 +1261,7 @@ export default function Home() {
           <View className="flex-row items-center justify-end shrink-0 pr-2">
             {!isTrainer && (
               <CopilotStep
-                text="Tutorial here."
+                text="Tekan di sini untuk melihat tutorial lagi."
                 order={3}
                 name="onboarding tutorial"
               >
@@ -1257,7 +1274,7 @@ export default function Home() {
             )}
 
             <CopilotStep
-              text="Check your latest notifications here."
+              text="Lihat notifikasi terbaru kamu di sini."
               order={4}
               name="notifications"
             >
@@ -1314,7 +1331,7 @@ export default function Home() {
               <View className="absolute -bottom-15 z-50">
                 <View>
                   <CopilotStep
-                    text="Tap your avatar to view and edit your profile."
+                    text="Tekan foto profil untuk melihat dan mengubah profil."
                     order={2}
                     name="profile-avatar"
                   >
@@ -1391,7 +1408,7 @@ export default function Home() {
                         className="max-w-[640px]"
                       >
                         <CopilotStep
-                          text="Track your active sessions and package usage."
+                          text="Pantau sesi aktif dan penggunaan paket kamu."
                           order={5}
                           name="active-packages"
                         >

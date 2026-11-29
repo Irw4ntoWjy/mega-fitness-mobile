@@ -23,8 +23,18 @@ export default function PhysicalQuestionCard({
 }: Props) {
   const isDisabled = !!disabled;
 
+  // render by the question's own type: a saved answer may carry an older type (e.g. BOOL)
+  const fromSaved = (): AnswerValue | undefined => {
+    if (!value || value.type === q.value.type) return value;
+    if (q.value.type === "BOOL_TEXT" && value.type === "BOOL")
+      return { type: "BOOL_TEXT", value: value.value, desc: "" };
+    if (q.value.type === "BOOL" && value.type === "BOOL_TEXT")
+      return { type: "BOOL", value: value.value ?? false };
+    return value;
+  };
+
   const currentValue: AnswerValue =
-    value ??
+    fromSaved() ??
     (() => {
       switch (q.value.type) {
         case "BOOL":

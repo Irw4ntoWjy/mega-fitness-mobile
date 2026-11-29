@@ -109,23 +109,23 @@ const BottomTabBar = ({
           const stepMap: Record<string, { order: number; text: string }> = {
             index: {
               order: 1,
-              text: "Welcome to your Home!\nHere you can see your active package and remaining sessions at a glance. Browse the latest promos, check out special classes, and explore all available packages. Your notifications will also appear here so you never miss an update.",
+              text: "Ini halaman Beranda.\nLihat paket aktif dan sisa sesi kamu, promo terbaru, kelas spesial, dan semua paket yang tersedia.",
             },
             history: {
               order: 6,
-              text: "This is your History page.\nView your class history to track which sessions you've attended, and use the workout journal to log your personal training notes, sets, reps, or any progress you'd like to record.",
+              text: "Ini halaman Riwayat.\nLihat sesi yang sudah kamu ikuti dan catat latihanmu di jurnal.",
             },
             transaction: {
               order: 7,
-              text: "Here you can find your full Transaction History.\nAll your purchases are listed here — filter by status to see completed payments, pending orders, or any cancelled transactions.",
+              text: "Ini halaman Transaksi.\nSemua pembelian kamu ada di sini. Kamu bisa filter berdasarkan status.",
             },
             bookings: {
               order: 8,
-              text: "Manage all your Bookings in one place.\nView upcoming sessions, check ongoing or completed classes, and see any cancelled bookings. You can also make a new booking directly from this page.",
+              text: "Ini halaman Booking.\nLihat booking yang akan datang, selesai, atau dibatalkan. Kamu juga bisa membuat booking baru di sini.",
             },
             classes: {
               order: 9,
-              text: "Access your Classes here.\nSign in to generate your personal QR code, which you can use to check in to any class session. Keep this page handy when you arrive at the gym.",
+              text: "Ini halaman Kelas.\nBuka QR code kamu untuk check-in saat tiba di gym.",
             },
           };
 
