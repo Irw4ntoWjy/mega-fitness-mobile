@@ -335,7 +335,26 @@ export default function AssessmentDetail() {
           flagMissing(
             section.subtitle,
             missingKeys,
-            `${missingKeys.length} required question(s) in section ${section.section} not answered yet`,
+            `${missingKeys.length} pertanyaan wajib di bagian ${section.section} belum dijawab`,
+          );
+          return;
+        }
+
+        const declinedKeys = data
+          .filter(
+            (q) =>
+              "group" in q &&
+              q.group === "Member Acknowledgment" &&
+              q.rawAnswer?.type === "BOOL" &&
+              q.rawAnswer.value !== true,
+          )
+          .map((q) => `${section.section}-${q.key.en}`);
+
+        if (declinedKeys.length) {
+          flagMissing(
+            section.subtitle,
+            declinedKeys,
+            'Semua pernyataan Member Acknowledgment harus dijawab "Ya" sebelum submit',
           );
           return;
         }
@@ -358,7 +377,7 @@ export default function AssessmentDetail() {
         flagMissing(
           section.subtitle,
           [`${section.section}-${PARQ_DECLARATION.en}`],
-          "Please check the PAR-Q+ declaration before submitting",
+          "Centang pernyataan PAR-Q+ sebelum submit",
         );
         return;
       }
