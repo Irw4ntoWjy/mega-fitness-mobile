@@ -319,6 +319,14 @@ export default function Bookings() {
     }, [loadingAuth, auth]),
   );
 
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchBookings();
+    setRefreshing(false);
+  };
+
   useFocusEffect(
     useCallback(() => {
       if (auth?.accountDetail?.account_role !== "Trainer") return;
@@ -487,6 +495,8 @@ export default function Bookings() {
             key={tab}
             data={filteredData}
             keyExtractor={(i) => String(i.booking_id)}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 24 }}
             renderItem={({ item }) => (

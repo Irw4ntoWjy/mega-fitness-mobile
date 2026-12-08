@@ -24,6 +24,7 @@ import {
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   View,
@@ -287,7 +288,7 @@ function fetchTrainerSessions(
   cancelled?: { current: boolean },
 ) {
   setLoadingTrainerSessions(true);
-  Promise.all([
+  return Promise.all([
     getTrainerSessionLogHistory({
       page: 1,
       limit: -1,
@@ -446,54 +447,47 @@ const Home = () => {
     setActivePackagesPopupOpen(false);
   }, []);
 
+  const loadBookings = useCallback(async () => {
+    if (!memberProfileId) return;
+    setLoadingBookings(true);
+
+    await Promise.all([
+      getBookingList({
+        page: 1,
+        limit: -1,
+        member_profile_id: memberProfileId,
+        is_not_expired: true,
+        booking_status_id: 3,
+      }),
+      getBookingList({
+        page: 1,
+        limit: -1,
+        member_profile_id: memberProfileId,
+        is_not_expired: true,
+        booking_status_id: 4,
+      }),
+    ])
+      .then(([upcomingRes, ongoingRes]) => {
+        setUpcomingBookings(
+          upcomingRes.success && upcomingRes.data
+            ? (upcomingRes.data.data ?? [])
+            : [],
+        );
+        setOngoingBookings(
+          ongoingRes.success && ongoingRes.data
+            ? (ongoingRes.data.data ?? [])
+            : [],
+        );
+
+        fetchMembershipData({ profileId: memberProfileId });
+      })
+      .finally(() => setLoadingBookings(false));
+  }, [memberProfileId]);
+
   useFocusEffect(
     useCallback(() => {
-      if (!memberProfileId) return;
-
-      let cancelled = false;
-      setLoadingBookings(true);
-
-      Promise.all([
-        getBookingList({
-          page: 1,
-          limit: -1,
-          member_profile_id: memberProfileId,
-          is_not_expired: true,
-          booking_status_id: 3,
-        }),
-        getBookingList({
-          page: 1,
-          limit: -1,
-          member_profile_id: memberProfileId,
-          is_not_expired: true,
-          booking_status_id: 4,
-        }),
-      ])
-        .then(([upcomingRes, ongoingRes]) => {
-          if (cancelled) return;
-
-          setUpcomingBookings(
-            upcomingRes.success && upcomingRes.data
-              ? (upcomingRes.data.data ?? [])
-              : [],
-          );
-          setOngoingBookings(
-            ongoingRes.success && ongoingRes.data
-              ? (ongoingRes.data.data ?? [])
-              : [],
-          );
-
-          fetchMembershipData({ profileId: memberProfileId });
-        })
-        .finally(() => {
-          if (cancelled) return;
-          setLoadingBookings(false);
-        });
-
-      return () => {
-        cancelled = true;
-      };
-    }, [memberProfileId]),
+      loadBookings();
+    }, [loadBookings]),
   );
 
   useFocusEffect(
@@ -512,9 +506,9 @@ const Home = () => {
     }, [fetchActivePackagesTotal, isTrainer, memberProfileId]),
   );
 
-  const refreshTrainerSessions = useCallback(() => {
+  const refreshTrainerSessions = useCallback(async () => {
     if (!isTrainer || !trainerProfileId) return;
-    fetchTrainerSessions(
+    await fetchTrainerSessions(
       trainerProfileId,
       setTodaySessions,
       setPastSessions,
@@ -542,6 +536,18 @@ const Home = () => {
       };
     }, [isTrainer, trainerProfileId]),
   );
+
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([
+      loadBookings(),
+      fetchActivePackagesTotal(),
+      refreshTrainerSessions(),
+    ]);
+    setRefreshing(false);
+  }, [loadBookings, fetchActivePackagesTotal, refreshTrainerSessions]);
 
   const classUpcomingBookings = useMemo(
     () =>
@@ -633,7 +639,11 @@ const Home = () => {
           </View>
         </View>
       </Modal>
-      <ScrollView>
+      <ScrollView
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+      >
         <BackgroundGlow showText={true} />
         <View className="flex flex-row justify-between gap-4 items-center mb-4 mt-20 mx-5">
           <View className="flex-1">

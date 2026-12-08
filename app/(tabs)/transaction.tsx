@@ -153,32 +153,40 @@ export default function Transactions() {
   const [sessionLogs, setSessionLogs] = useState<any[]>([]);
   const [loadingSessionLogs, setLoadingSessionLogs] = useState(false);
 
+  const fetchPurchases = useCallback(async () => {
+    if (loadingAuth) return;
+
+    const profileId = auth?.accountDetail?.profile_id;
+    if (!profileId) return;
+    if (auth?.accountDetail?.account_role === "Trainer") return;
+
+    try {
+      setLoading(true);
+      const res = await getPurchaseList({
+        customer_profile_id: profileId,
+      });
+      const data = res.data;
+      if (data) setData(data.data ?? []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadingAuth, auth]);
+
   useFocusEffect(
     useCallback(() => {
-      if (loadingAuth) return;
-
-      const profileId = auth?.accountDetail?.profile_id;
-      if (!profileId) return;
-
-      if (auth?.accountDetail?.account_role !== "Trainer") {
-        const fetchData = async () => {
-          try {
-            setLoading(true);
-            const res = await getPurchaseList({
-              customer_profile_id: profileId,
-            });
-            const data = res.data;
-            if (data) setData(data.data ?? []);
-          } catch (err) {
-            console.error(err);
-          } finally {
-            setLoading(false);
-          }
-        };
-        fetchData();
-      }
-    }, [loadingAuth, auth]),
+      fetchPurchases();
+    }, [fetchPurchases]),
   );
+
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPurchases();
+    setRefreshing(false);
+  }, [fetchPurchases]);
 
   useFocusEffect(
     useCallback(() => {
@@ -349,6 +357,8 @@ export default function Transactions() {
           key={tab}
           data={filteredData}
           keyExtractor={(i) => String(i.id)}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 24 }}
           renderItem={({ item }) => <TransactionCard item={item} />}

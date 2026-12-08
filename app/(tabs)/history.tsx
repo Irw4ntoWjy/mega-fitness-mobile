@@ -10,7 +10,14 @@ import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Timer } from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { getMembershipSessionLogList } from "../api/membership";
 
 type Response = {
@@ -313,126 +320,138 @@ export default function Profile() {
     [selectedDate],
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      const profileId = auth?.accountDetail?.profile_id;
-      const accountRole = auth?.accountDetail?.account_role;
-      if (!profileId || !accountRole) return;
+  const loadHistory = useCallback(async () => {
+    const profileId = auth?.accountDetail?.profile_id;
+    const accountRole = auth?.accountDetail?.account_role;
+    if (!profileId || !accountRole) return;
 
-      const year = selectedDate.getFullYear();
-      const month = selectedDate.getMonth() + 1;
-      const date_from = `${year}-${pad2(month)}-01`;
-      const lastDay = new Date(year, month, 0).getDate();
-      const date_to = `${year}-${pad2(month)}-${pad2(lastDay)}`;
+    const year = selectedDate.getFullYear();
+    const month = selectedDate.getMonth() + 1;
+    const date_from = `${year}-${pad2(month)}-01`;
+    const lastDay = new Date(year, month, 0).getDate();
+    const date_to = `${year}-${pad2(month)}-${pad2(lastDay)}`;
 
-      const fetchSessionHistory = async () => {
-        try {
-          if (accountRole === "Trainer") {
-            const res = await getTrainerSessionLogHistory({
+    const fetchSessionHistory = async () => {
+      try {
+        if (accountRole === "Trainer") {
+          const res = await getTrainerSessionLogHistory({
+            page: 1,
+            limit: -1,
+            trainer_profile_id: profileId,
+            date_from,
+            date_to,
+          });
+          if (!res.success || !res.data) {
+            setResponse([]);
+            return;
+          }
+          const mapped: Response[] = res.data.data.map((item) => {
+            return {
+              id: item.schedule_id,
+              schedule_date: item.schedule_date,
+              time_start: item.time_start,
+              time_end: item.time_end,
+              title: item.product_name,
+              schedule_name: item.schedule_name,
+              coach: item.trainer_name,
+              color: getCardColor(
+                item.product_type_name === "Private" ? "Private" : "Class",
+              ),
+              durationMinutes: getDurationMinutes(
+                item.time_start,
+                item.time_end,
+              ),
+              eventType:
+                item.product_type_name === "Private" ? "Private" : "Class",
+            };
+          });
+          setResponse(mapped);
+        } else {
+          const [sessionRes, membershipRes] = await Promise.all([
+            getSessionLogHistoryList({
               page: 1,
               limit: -1,
-              trainer_profile_id: profileId,
+              member_profile_id: profileId,
               date_from,
               date_to,
-            });
-            if (!res.success || !res.data) {
-              setResponse([]);
-              return;
-            }
-            const mapped: Response[] = res.data.data.map((item) => {
+            }),
+            getMembershipSessionLogList({
+              member_profile_id: profileId,
+              date_from,
+              date_to,
+            }),
+          ]);
+          let mapped: Response[] = [];
+          if (sessionRes.success && sessionRes.data) {
+            mapped = sessionRes.data.data.map((item) => {
+              const productType: SessionLogProductType =
+                item.product_type_name;
               return {
-                id: item.schedule_id,
+                id: item.session_log_id,
                 schedule_date: item.schedule_date,
+                schedule_name: item.schedule_name,
                 time_start: item.time_start,
                 time_end: item.time_end,
                 title: item.product_name,
-                schedule_name: item.schedule_name,
-                coach: item.trainer_name,
-                color: getCardColor(
-                  item.product_type_name === "Private" ? "Private" : "Class",
-                ),
+                coach:
+                  item.trainers[0]?.trainer_name?.trim() || "Unknown Coach",
+                color: getCardColor(productType),
                 durationMinutes: getDurationMinutes(
                   item.time_start,
                   item.time_end,
                 ),
-                eventType:
-                  item.product_type_name === "Private" ? "Private" : "Class",
+                eventType: productType === "Private" ? "Private" : "Class",
               };
             });
-            setResponse(mapped);
-          } else {
-            const [sessionRes, membershipRes] = await Promise.all([
-              getSessionLogHistoryList({
-                page: 1,
-                limit: -1,
-                member_profile_id: profileId,
-                date_from,
-                date_to,
-              }),
-              getMembershipSessionLogList({
-                member_profile_id: profileId,
-                date_from,
-                date_to,
-              }),
-            ]);
-            let mapped: Response[] = [];
-            if (sessionRes.success && sessionRes.data) {
-              mapped = sessionRes.data.data.map((item) => {
-                const productType: SessionLogProductType =
-                  item.product_type_name;
-                return {
-                  id: item.session_log_id,
-                  schedule_date: item.schedule_date,
-                  schedule_name: item.schedule_name,
-                  time_start: item.time_start,
-                  time_end: item.time_end,
-                  title: item.product_name,
-                  coach:
-                    item.trainers[0]?.trainer_name?.trim() || "Unknown Coach",
-                  color: getCardColor(productType),
-                  durationMinutes: getDurationMinutes(
-                    item.time_start,
-                    item.time_end,
-                  ),
-                  eventType: productType === "Private" ? "Private" : "Class",
-                };
-              });
-            }
-            if (
-              membershipRes.success &&
-              membershipRes.data &&
-              membershipRes.data.data
-            ) {
-              const membershipMapped: Response[] = membershipRes.data.data.map(
-                (item: any) => ({
-                  id: item.membership_session_log_id,
-                  schedule_date: item.time_start.slice(0, 10),
-                  time_start: item.time_start.slice(11, 16),
-                  time_end: "",
-                  title: item.product_name || item.package_name || "Membership",
-                  coach: item.member_name || "-",
-                  color: "#B5C47A",
-                  durationMinutes: 0,
-                  eventType: "Member",
-                }),
-              );
-              mapped = [...mapped, ...membershipMapped];
-            }
-            setResponse(mapped);
           }
-        } catch (error) {
-          console.error(error);
-          setResponse([]);
+          if (
+            membershipRes.success &&
+            membershipRes.data &&
+            membershipRes.data.data
+          ) {
+            const membershipMapped: Response[] = membershipRes.data.data.map(
+              (item: any) => ({
+                id: item.membership_session_log_id,
+                schedule_date: item.time_start.slice(0, 10),
+                time_start: item.time_start.slice(11, 16),
+                time_end: "",
+                title: item.product_name || item.package_name || "Membership",
+                coach: item.member_name || "-",
+                color: "#B5C47A",
+                durationMinutes: 0,
+                eventType: "Member",
+              }),
+            );
+            mapped = [...mapped, ...membershipMapped];
+          }
+          setResponse(mapped);
         }
-      };
+      } catch (error) {
+        console.error(error);
+        setResponse([]);
+      }
+    };
 
-      fetchSessionHistory();
-    }, [
-      auth?.accountDetail?.profile_id,
-      auth?.accountDetail?.account_role,
-      selectedDate,
-    ]),
+    await fetchSessionHistory();
+  }, [
+    auth?.accountDetail?.profile_id,
+    auth?.accountDetail?.account_role,
+    selectedDate,
+  ]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHistory();
+    }, [loadHistory]),
   );
+
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadHistory();
+    setRefreshing(false);
+  }, [loadHistory]);
 
   const sessionsByDay = useMemo(() => {
     const grouped: Record<string, Response[]> = {};
@@ -562,7 +581,13 @@ export default function Profile() {
       </View>
 
       <View className="flex-1 background-white">
-        <ScrollView showsVerticalScrollIndicator={false} className="mb-36">
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          className="mb-36"
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+        >
           <View className="bg-white rounded-2xl px-8 py-6">
             <View className="flex-col">
               {dayKeysSorted.length === 0 ? (

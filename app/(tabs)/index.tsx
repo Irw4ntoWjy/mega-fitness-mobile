@@ -38,6 +38,7 @@ import {
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   useWindowDimensions,
@@ -651,6 +652,28 @@ export default function Home() {
       isTrainer,
     ]),
   );
+
+  // pull-to-refresh: each fetcher already skips itself for trainers / missing profile
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([
+      loadAccountDetail(),
+      fetchBuyPackages(),
+      fetchActivePackagesTotal(),
+      fetchSessionLogCount(),
+      fetchPurchaseReminders(),
+      fetchCommissionProgress(),
+    ]);
+    setRefreshing(false);
+  }, [
+    loadAccountDetail,
+    fetchBuyPackages,
+    fetchActivePackagesTotal,
+    fetchSessionLogCount,
+    fetchPurchaseReminders,
+    fetchCommissionProgress,
+  ]);
 
   const scrollRef = useRef<ScrollView>(null);
   const activePackagesRef = useRef<View>(null);
@@ -1310,6 +1333,9 @@ export default function Home() {
         }}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
       >
         <View>
           <View className="px-4">

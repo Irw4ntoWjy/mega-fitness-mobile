@@ -286,6 +286,14 @@ export default function ListPackages({ navigation, route }: Props) {
     fetchPackages();
   }, [fetchPackages]);
 
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPackages();
+    setRefreshing(false);
+  }, [fetchPackages]);
+
   return (
     <View style={{ flex: 1 }}>
       <BackgroundGlow />
@@ -361,6 +369,8 @@ export default function ListPackages({ navigation, route }: Props) {
           data={visiblePackages}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <PackageCard item={item} />}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           numColumns={2}
           columnWrapperStyle={{ justifyContent: "space-between" }}
           contentContainerStyle={{
