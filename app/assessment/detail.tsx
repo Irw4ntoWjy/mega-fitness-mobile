@@ -262,6 +262,95 @@ export default function AssessmentDetail() {
     return { type: metaType };
   };
 
+  const buildSectionData = (section: (typeof QUESTION_META)[number]) =>
+    section.data.map((q) => {
+      const config = PARSE_CONFIG[q.key.en];
+
+      if (config) {
+        const baseKey = `${section.section}-${q.key.en}`;
+        const isFilled = config.every((f) => {
+          const val = (answers[`${baseKey}-${f.key}`] as any)?.desc;
+          return typeof val === "string" && val.trim() !== "";
+        });
+
+        const desc = config
+          .map(
+            (f) =>
+              `${f.label}: ${(answers[`${baseKey}-${f.key}`] as any)?.desc ?? ""}`,
+          )
+          .join(", ");
+
+        const answer: AnswerValue = {
+          type: "TEXT",
+          desc: isFilled ? desc : "",
+        };
+
+        return {
+          key: q.key,
+          value: mapValue(q.value.type, answer),
+          rawAnswer: answer,
+        };
+      }
+
+      const answerEntry = Object.entries(answers).find(
+        ([key]) => cleanKey(key) === q.key.en,
+      );
+      let answer = answerEntry?.[1];
+
+      if (!answer) {
+        answer = {
+          type: "TEXT",
+          desc: "-",
+        };
+      }
+      return {
+        ...q,
+        value: { ...q.value, ...mapValue(q.value.type, answer) },
+        rawAnswer: answerEntry?.[1],
+      };
+    });
+
+  // section 1 is required for members: flags what's missing and returns false
+  const validateSection1 = (
+    section: (typeof QUESTION_META)[number],
+    data: ReturnType<typeof buildSectionData>,
+  ) => {
+    if (section.section !== 1 || isTrainer) return true;
+
+    const missingKeys = data
+      .filter((q) => !isAnswered(q.rawAnswer))
+      .map((q) => `${section.section}-${q.key.en}`);
+
+    if (missingKeys.length) {
+      flagMissing(
+        section.subtitle,
+        missingKeys,
+        `${missingKeys.length} pertanyaan wajib di bagian ${section.section} belum dijawab`,
+      );
+      return false;
+    }
+
+    const declinedKeys = data
+      .filter(
+        (q) =>
+          "group" in q &&
+          q.group === "Member Acknowledgment" &&
+          q.rawAnswer?.type === "BOOL" &&
+          q.rawAnswer.value !== true,
+      )
+      .map((q) => `${section.section}-${q.key.en}`);
+
+    if (declinedKeys.length) {
+      flagMissing(
+        section.subtitle,
+        declinedKeys,
+        'Semua pernyataan Member Acknowledgment harus dijawab "Ya"',
+      );
+      return false;
+    }
+    return true;
+  };
+
   const handleSubmit = async () => {
     const profileId = memberProfileId
       ? String(memberProfileId)
@@ -279,86 +368,9 @@ export default function AssessmentDetail() {
     const result = [];
 
     for (const section of QUESTION_META) {
-      const data = section.data.map((q) => {
-        const config = PARSE_CONFIG[q.key.en];
+      const data = buildSectionData(section);
 
-        if (config) {
-          const baseKey = `${section.section}-${q.key.en}`;
-          const isFilled = config.every((f) => {
-            const val = (answers[`${baseKey}-${f.key}`] as any)?.desc;
-            return typeof val === "string" && val.trim() !== "";
-          });
-
-          const desc = config
-            .map(
-              (f) =>
-                `${f.label}: ${(answers[`${baseKey}-${f.key}`] as any)?.desc ?? ""}`,
-            )
-            .join(", ");
-
-          const answer: AnswerValue = {
-            type: "TEXT",
-            desc: isFilled ? desc : "",
-          };
-
-          return {
-            key: q.key,
-            value: mapValue(q.value.type, answer),
-            rawAnswer: answer,
-          };
-        }
-
-        const answerEntry = Object.entries(answers).find(
-          ([key]) => cleanKey(key) === q.key.en,
-        );
-        let answer = answerEntry?.[1];
-
-        if (!answer) {
-          answer = {
-            type: "TEXT",
-            desc: "-",
-          };
-        }
-        return {
-          ...q,
-          value: { ...q.value, ...mapValue(q.value.type, answer) },
-          rawAnswer: answerEntry?.[1],
-        };
-      });
-
-      if (section.section === 1 && !isTrainer) {
-        const missingKeys = data
-          .filter((q) => !isAnswered(q.rawAnswer))
-          .map((q) => `${section.section}-${q.key.en}`);
-
-        if (missingKeys.length) {
-          flagMissing(
-            section.subtitle,
-            missingKeys,
-            `${missingKeys.length} pertanyaan wajib di bagian ${section.section} belum dijawab`,
-          );
-          return;
-        }
-
-        const declinedKeys = data
-          .filter(
-            (q) =>
-              "group" in q &&
-              q.group === "Member Acknowledgment" &&
-              q.rawAnswer?.type === "BOOL" &&
-              q.rawAnswer.value !== true,
-          )
-          .map((q) => `${section.section}-${q.key.en}`);
-
-        if (declinedKeys.length) {
-          flagMissing(
-            section.subtitle,
-            declinedKeys,
-            'Semua pernyataan Member Acknowledgment harus dijawab "Ya" sebelum submit',
-          );
-          return;
-        }
-      }
+      if (!validateSection1(section, data)) return;
 
       const declaration = data.find((q) => q.key.en === PARQ_DECLARATION.en);
       const checked =
@@ -676,6 +688,15 @@ export default function AssessmentDetail() {
             handleSubmit();
             return;
           }
+          const meta = QUESTION_META.find(
+            (s) => s.section === currentSection?.section,
+          );
+          if (
+            isEditMode &&
+            meta &&
+            !validateSection1(meta, buildSectionData(meta))
+          )
+            return;
           setCurrentStep((prev) => prev + 1);
         }}
         onBack={() => setCurrentStep((prev) => prev - 1)}
