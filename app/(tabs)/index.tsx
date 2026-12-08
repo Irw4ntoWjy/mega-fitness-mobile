@@ -362,8 +362,8 @@ export default function Home() {
             (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60);
 
           if (diffInHours <= 1) {
-            // show the tutorial only once per account
-            const seenKey = `tutorial_seen_${auth.accountDetail.account_code ?? auth.accountDetail.account_id}`;
+            // show the tutorial only once per account; account_id, not account_code (code changes US -> MB once a package is added)
+            const seenKey = `tutorial_seen_${auth.accountDetail.account_id ?? auth.accountDetail.account_code}`;
             try {
               if (await AsyncStorage.getItem(seenKey)) return;
               await AsyncStorage.setItem(seenKey, "1");
