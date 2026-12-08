@@ -269,6 +269,16 @@ export default function Profile() {
   const { auth } = useAuth();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [pickerOpen, setPickerOpen] = useState(false);
+  // picker edits a draft; selectedDate (and the fetch) only changes on confirm
+  const [draftDate, setDraftDate] = useState(selectedDate);
+  const openPicker = () => {
+    setDraftDate(selectedDate);
+    setPickerOpen(true);
+  };
+  const confirmPicker = () => {
+    setSelectedDate(draftDate);
+    setPickerOpen(false);
+  };
   const [response, setResponse] = useState<Response[]>([]);
 
   const [firstEventHeightByDay, setFirstEventHeightByDay] = useState<
@@ -304,21 +314,16 @@ export default function Profile() {
     [],
   );
 
+  // day 1 so switching months never overflows (e.g. Jan 31 -> "Feb 31" = Mar 3)
   const handleMonthSelect = (monthIndex: number) => {
-    const newDate = new Date(selectedDate);
-    newDate.setMonth(monthIndex);
-    setSelectedDate(newDate);
-    setPickerOpen(false);
+    setDraftDate(new Date(draftDate.getFullYear(), monthIndex, 1));
   };
 
-  const changeYear = useCallback(
-    (delta: number) => {
-      const newDate = new Date(selectedDate);
-      newDate.setFullYear(selectedDate.getFullYear() + delta);
-      setSelectedDate(newDate);
-    },
-    [selectedDate],
-  );
+  const changeYear = (delta: number) => {
+    setDraftDate(
+      new Date(draftDate.getFullYear() + delta, draftDate.getMonth(), 1),
+    );
+  };
 
   const loadHistory = useCallback(async () => {
     const profileId = auth?.accountDetail?.profile_id;
@@ -505,7 +510,7 @@ export default function Profile() {
       <View className="mx-6 mt-20 mb-4">
         <Pressable
           className="bg-white shadow-neutral-400/50 shadow-sm rounded-2xl p-4"
-          onPress={() => setPickerOpen(true)}
+          onPress={openPicker}
         >
           <View className="flex-row items-center justify-between">
             <View className="w-10 h-10 rounded-full bg-gray-300 items-center justify-center">
@@ -543,7 +548,9 @@ export default function Profile() {
                 <Pressable onPress={() => changeYear(-1)} className="p-2">
                   <ChevronLeft size={24} color="black" />
                 </Pressable>
-                <Text className="text-xl font-bold text-black">{year}</Text>
+                <Text className="text-xl font-bold text-black">
+                  {draftDate.getFullYear()}
+                </Text>
                 <Pressable onPress={() => changeYear(1)} className="p-2">
                   <ChevronRight size={24} color="black" />
                 </Pressable>
@@ -551,7 +558,7 @@ export default function Profile() {
 
               <View className="flex-row flex-wrap -mx-1">
                 {months.map((m, idx) => {
-                  const isSelected = idx === selectedDate.getMonth();
+                  const isSelected = idx === draftDate.getMonth();
                   return (
                     <Pressable
                       key={m}
@@ -574,6 +581,25 @@ export default function Profile() {
                     </Pressable>
                   );
                 })}
+              </View>
+
+              <View className="flex-row gap-3 px-6 mt-4">
+                <Pressable
+                  onPress={() => setPickerOpen(false)}
+                  className="flex-1 rounded-xl py-3 items-center border border-gray-300"
+                >
+                  <Text className="text-base font-semibold text-gray-600">
+                    Batal
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={confirmPicker}
+                  className="flex-1 rounded-xl py-3 items-center bg-cyan-600"
+                >
+                  <Text className="text-base font-semibold text-white">
+                    Terapkan
+                  </Text>
+                </Pressable>
               </View>
             </Pressable>
           </Pressable>
