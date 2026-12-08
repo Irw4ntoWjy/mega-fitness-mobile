@@ -147,12 +147,12 @@ export default function AddBookingModal({
     const map: Record<string, ComboboxItem> = {};
 
     res.data.forEach((item) => {
-      map[item.label] = item;
+      map[item.value] = item;
     });
 
     setTrainerScheduleMap(map);
 
-    setTrainerSchedule(res.data.map((item) => item.label));
+    setTrainerSchedule(res.data.map((item) => item.value));
   };
 
   const [schedules, setSchedule] = useState<string[]>([]);
@@ -176,7 +176,7 @@ export default function AddBookingModal({
     const map: Record<string, ComboboxItem> = {};
 
     res.data.forEach((item) => {
-      map[item.label] = {
+      map[item.value] = {
         label: item.label,
         value: item.value,
         data: item.data,
@@ -184,7 +184,7 @@ export default function AddBookingModal({
     });
 
     setScheduleMap(map);
-    setSchedule(res.data.map((item) => item.label));
+    setSchedule(res.data.map((item) => item.value));
   };
 
   const [openPicker, setOpenPicker] = useState<string | null>(null);
@@ -388,7 +388,7 @@ export default function AddBookingModal({
                             }`}
                           >
                             <Text className="text-slate-800 flex-wrap">
-                              {item}
+                              {trainerScheduleMap[item]?.label}
                             </Text>
                           </Pressable>
                         ))}
@@ -441,7 +441,7 @@ export default function AddBookingModal({
                               ? ` - ${sched.time_end.slice(0, 5)}`
                               : ""
                           }`
-                        : item;
+                        : entry?.label;
                       return (
                         <Pressable
                           key={`${item} ${index}`}
@@ -477,7 +477,7 @@ export default function AddBookingModal({
                               className="text-base font-bold text-slate-900"
                               numberOfLines={2}
                             >
-                              {sched?.name || sched?.product_name || item}
+                              {sched?.name || sched?.product_name || entry?.label}
                             </Text>
                             {coaches.length > 0 ? (
                               <Text className="mt-1 text-sm text-slate-500">
