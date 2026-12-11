@@ -68,6 +68,10 @@ export default function RootLayout() {
               name="assessment/history"
               options={{ headerShown: false }}
             />
+            <Stack.Screen
+              name="assessment-journal"
+              options={{ headerShown: false }}
+            />
           </Stack.Protected>
           <Stack.Screen
             name="update-password-email"

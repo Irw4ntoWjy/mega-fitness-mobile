@@ -1,3 +1,5 @@
+import { router } from "expo-router";
+import { ClipboardList, NotebookPen } from "lucide-react-native";
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -14,14 +16,17 @@ type ActivePackagesSessionsCardProps = {
     totalSessions: number;
   }[];
   onPress?: () => void;
+  /** defaults to opening the Assessment & Journal page */
+  onAssessmentJournalPress?: () => void;
 };
 
 export function ActivePackagesSessionsCard({
   summary,
   packages,
   onPress,
+  onAssessmentJournalPress,
 }: ActivePackagesSessionsCardProps) {
-  const { totalActive, completedSessions, totalSessions } = summary;
+  const { completedSessions, totalSessions } = summary;
 
   const progress = totalSessions > 0 ? completedSessions / totalSessions : 0;
   const clamped = Math.min(Math.max(progress, 0), 1);
@@ -32,25 +37,37 @@ export function ActivePackagesSessionsCard({
   const clampedPercent = Math.min(Math.max(progressPercent, 0), 100);
 
   return (
-    <Pressable
-      className="w-full max-w-[640px] my-3"
-      onPress={onPress}
-      disabled={!onPress}
-    >
+    <View className="w-full max-w-[640px] my-3">
       <View className="flex-row">
-        <View className="flex-1 bg-white rounded-3xl border border-[#F1E6F4] mr-4 shadow-sm justify-between">
-          <View className="flex-[0.95] flex-col items-center justify-center">
-            <Text className="text-gray-800 text-base text-center font-medium">
-              Active Packages
-            </Text>
-            <View className="mt-6 items-center justify-center">
-              <View className="w-18 h-18 rounded-full bg-[#0891B2] items-center justify-center shadow">
-                <Text className="text-white text-4xl">{totalActive}</Text>
-              </View>
+        <Pressable
+          onPress={
+            onAssessmentJournalPress ??
+            (() => router.push("/assessment-journal"))
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Assessment & Journal"
+          className="flex-1 bg-white rounded-3xl border border-[#F1E6F4] mr-4 shadow-sm items-center justify-center px-2 py-4 active:opacity-70"
+        >
+          <View className="flex-row items-center justify-center">
+            <View className="w-12 h-12 rounded-full bg-[#0891B2] items-center justify-center shadow">
+              <ClipboardList size={22} color="#FFFFFF" />
+            </View>
+            <View className="w-12 h-12 -ml-3 rounded-full bg-[#30B8C4] items-center justify-center shadow border-2 border-white">
+              <NotebookPen size={20} color="#FFFFFF" />
             </View>
           </View>
-        </View>
-        <View className="flex-[1.6]">
+          <Text className="mt-3 text-gray-800 text-base text-center font-medium">
+            Assessment
+          </Text>
+          <Text className="text-gray-800 text-base text-center font-medium">
+            & Journal
+          </Text>
+        </Pressable>
+        <Pressable
+          className="flex-[1.6]"
+          onPress={onPress}
+          disabled={!onPress}
+        >
           <View className="bg-white rounded-3xl border border-[#F1E6F4] p-4 overflow-hidden shadow-sm">
             <View className="flex-row items-center justify-between">
               <Text className="text-sm text-gray-500">
@@ -90,8 +107,8 @@ export function ActivePackagesSessionsCard({
               ))}
             </View>
           </View>
-        </View>
+        </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }
