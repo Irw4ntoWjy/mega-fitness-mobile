@@ -15,6 +15,10 @@ import { getAuth, getStoredAccountDetail, logout } from "@/lib/auth-storage";
 import { fetcher } from "@/lib/fetcher";
 import { getInitials } from "@/lib/utils";
 import type { CommissionProgressItem } from "@/type/commission";
+import {
+  DUMMY_COMMISSION_PROGRESS,
+  USE_DUMMY_COMMISSION_PROGRESS,
+} from "@/components/Trainer/dummy-commission-progress";
 import type { PurchaseItemSchema, PurchaseReminder } from "@/type/purchase";
 import type { SessionLogCount } from "@/type/session-log";
 import { useFocusEffect } from "@react-navigation/native";
@@ -573,6 +577,10 @@ export default function Home() {
   const fetchCommissionProgress = useCallback(async () => {
     if (!isTrainer) {
       setCommissionProgress([]);
+      return;
+    }
+    if (USE_DUMMY_COMMISSION_PROGRESS) {
+      setCommissionProgress(DUMMY_COMMISSION_PROGRESS);
       return;
     }
     if (!customerProfileId) {
