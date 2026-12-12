@@ -1,22 +1,47 @@
-import { approveSessionLog } from "@/app/api/session-log";
+import {
+  approveSessionLog,
+  createTrainerAttendance,
+  getTrainerAttendanceList,
+} from "@/app/api/session-log";
+import NoImage from "@/components/NoImage/no-image";
+import { getVariableDetail } from "@/app/api/variable";
 import { useToast } from "@/components/Toast/toast-provider";
-import { getInitials } from "@/lib/utils";
+import { getDistanceMeters, getInitials } from "@/lib/utils";
 import { TrainerSessionLogHistoryItem } from "@/type/session-log";
+import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Check } from "lucide-react-native";
-import React, { useState } from "react";
-import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Check, LogIn } from "lucide-react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import React, { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+
+const GYM_LOCATION = { latitude: 3.6338338, longitude: 98.7022789 };
 
 interface TrainerSessionCardProps {
   item: TrainerSessionLogHistoryItem;
   onRefresh?: () => void;
+  // Ongoing sessions: trainer must sign in (attendance) before the checklist opens.
+  requireSignIn?: boolean;
 }
 
 export function TrainerSessionCard({
   item,
   onRefresh,
+  requireSignIn = false,
 }: TrainerSessionCardProps) {
   const [modalVisible, setModalVisible] = useState(false);
+  const [signInVisible, setSignInVisible] = useState(false);
+  const [checkingAttendance, setCheckingAttendance] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState("");
   const [checked, setChecked] = useState<{ [id: string]: boolean }>(() => {
     const initial: { [id: string]: boolean } = {};
     (item.members || []).forEach((m) => {
@@ -26,12 +51,102 @@ export function TrainerSessionCard({
   });
   const [loadingApprove, setLoadingApprove] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
+  // RN Modals sit above every screen, so pushing the journal with the
+  // checklist open drags the Modal along. Slide the Modal out first, push the
+  // journal once it's gone, and reopen the checklist when the trainer returns.
+  const returningFromJournal = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!returningFromJournal.current) return;
+      returningFromJournal.current = false;
+      setModalVisible(true);
+    }, []),
+  );
+  const openJournal = (params: Record<string, string>) => {
+    setModalVisible(false);
+    // ponytail: ≈ the Modal's slide-out duration; Modal.onDismiss is iOS-only.
+    setTimeout(() => {
+      returningFromJournal.current = true;
+      router.push({ pathname: "/journal/journal", params });
+    }, 320);
+  };
   const { showToast } = useToast();
 
   const statusId = String(item.session_log_status_id);
   const statusBg = statusId === "1" ? "#64748B" : "#16A34A";
   const statusName =
     statusId === "1" ? "Belum Dikonfirmasi" : "Telah Dikonfirmasi";
+
+  const attendancePayload = {
+    trainer_profile_id: item.trainer_profile_id,
+    schedule_id: item.schedule_id,
+    schedule_type: item.schedule_type,
+  };
+
+  const handlePress = async () => {
+    if (statusId === "3" || checkingAttendance) return;
+    if (!requireSignIn) {
+      setModalVisible(true);
+      return;
+    }
+    setCheckingAttendance(true);
+    try {
+      const res = await getTrainerAttendanceList(attendancePayload);
+      if (!res.success) {
+        showToast({ message: res.message, variant: "error" });
+        return;
+      }
+      if ((res.data?.data?.length ?? 0) > 0) {
+        setModalVisible(true);
+      } else {
+        setSignInError("");
+        setSignInVisible(true);
+      }
+    } catch {
+      showToast({ message: "Gagal cek kehadiran coach.", variant: "error" });
+    } finally {
+      setCheckingAttendance(false);
+    }
+  };
+
+  // Errors stay inline: the global toast renders behind the Modal.
+  const handleSignIn = async () => {
+    setSigningIn(true);
+    setSignInError("");
+    try {
+      const radiusRes = await getVariableDetail({ variable: "Radius" });
+      const radiusMeters = Number(radiusRes.data?.value) || 10;
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setSignInError("Aktifkan izin lokasi untuk sign in coach.");
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: 6 });
+      const { latitude, longitude } = position.coords;
+      const distance = getDistanceMeters({ latitude, longitude }, GYM_LOCATION);
+      if (distance > radiusMeters) {
+        setSignInError(
+          `Harus berada dalam radius ${radiusMeters}m dari lokasi gym. Jarak saat ini ${Math.round(distance)}m.`,
+        );
+        return;
+      }
+      const res = await createTrainerAttendance({
+        ...attendancePayload,
+        latitude: String(latitude),
+        longitude: String(longitude),
+      });
+      if (!res.success) {
+        setSignInError(res.message);
+        return;
+      }
+      setSignInVisible(false);
+      showToast({ message: "Sign in successful!", variant: "success" });
+    } catch {
+      setSignInError("Failed to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const handleCheck = (id: string) => {
     setChecked((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -67,12 +182,15 @@ export function TrainerSessionCard({
     <>
       <Pressable
         className="w-[48%] mb-4"
-        onPress={() => {
-          if (statusId !== "3") setModalVisible(true);
-        }}
+        onPress={handlePress}
       >
         <View className="bg-white rounded-2xl shadow-md relative">
-          <View className="w-full h-44 rounded-t-2xl overflow-hidden">
+          {checkingAttendance && (
+            <View className="absolute inset-0 z-50 items-center justify-center rounded-2xl bg-white/60">
+              <ActivityIndicator size="small" />
+            </View>
+          )}
+          <View className="w-full aspect-square rounded-t-2xl overflow-hidden">
             {item.package_cover_image ? (
               <Image
                 source={{
@@ -83,7 +201,7 @@ export function TrainerSessionCard({
                 resizeMode="cover"
               />
             ) : (
-              <View className="w-full h-full bg-black" />
+              <NoImage className="w-full h-full" />
             )}
           </View>
           <View
@@ -96,7 +214,7 @@ export function TrainerSessionCard({
               paddingVertical: 7,
               borderRadius: 8,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -280,14 +398,11 @@ export function TrainerSessionCard({
                                 const diffDays = diffMs / (1000 * 60 * 60 * 24);
                                 editable = diffDays <= 7 && diffDays >= 0;
                               }
-                              router.push({
-                                pathname: "/journal/journal",
-                                params: {
-                                  sessionLogId: member.session_log_id,
-                                  sessionDuration,
-                                  eventType: "Private",
-                                  editable: editable ? "false" : "true",
-                                },
+                              openJournal({
+                                sessionLogId: member.session_log_id,
+                                sessionDuration,
+                                eventType: "Private",
+                                editable: editable ? "false" : "true",
                               });
                               setTimeout(() => setIsNavigating(false), 1000);
                             }}
@@ -329,6 +444,50 @@ export function TrainerSessionCard({
               onPress={() => setModalVisible(false)}
               className="mt-2 bg-gray-200 rounded-lg py-2.5 items-center"
               disabled={loadingApprove}
+            >
+              <Text className="text-gray-700 font-bold text-base">Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={signInVisible}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => !signingIn && setSignInVisible(false)}
+      >
+        <View className="flex-1 items-center justify-center bg-black/30 px-6">
+          <View className="w-full max-w-[360px] rounded-2xl bg-white p-6">
+            <Text className="text-black font-semibold text-xl mb-1">
+              {item.product_name}
+            </Text>
+            <Text className="text-gray-500 text-sm mb-4">
+              {item.schedule_date} • {item.time_start} - {item.time_end}
+            </Text>
+            <Text className="text-gray-700 text-base mb-4">
+              Sign in dulu untuk memulai sesi ini.
+            </Text>
+            {signInError ? (
+              <Text className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {signInError}
+              </Text>
+            ) : null}
+            <Pressable
+              onPress={handleSignIn}
+              disabled={signingIn}
+              className={`flex-row items-center justify-center gap-2 rounded-lg bg-cyan-600 py-3 ${signingIn ? "opacity-60" : ""}`}
+            >
+              {signingIn ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <LogIn size={18} color="#fff" />
+              )}
+              <Text className="text-white font-bold text-base">Sign In</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSignInVisible(false)}
+              disabled={signingIn}
+              className="mt-2 bg-gray-200 rounded-lg py-2.5 items-center"
             >
               <Text className="text-gray-700 font-bold text-base">Close</Text>
             </Pressable>

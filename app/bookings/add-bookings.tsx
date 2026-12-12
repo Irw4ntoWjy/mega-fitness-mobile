@@ -1,11 +1,12 @@
 import Combobox from "@/components/Combobox/combobox";
+import Toast from "@/components/Toast/toast";
 import { useToast } from "@/components/Toast/toast-provider";
 import { useAuth } from "@/hooks/useAuth";
 import { ComboboxItem } from "@/type/combobox";
 import { ScheduleClassSchema } from "@/type/schedule";
 import { router } from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { getTrainerPackageCombobox } from "../api/combobox/package";
 import { getPurchaseCombobox } from "../api/combobox/purchase";
@@ -52,6 +53,7 @@ export default function AddBookingModal({
 
     // UI state
     setOpenPicker(null);
+    setErrorMessage("");
 
     // finally close modal
     onClose();
@@ -60,6 +62,9 @@ export default function AddBookingModal({
   };
   const { auth } = useAuth();
   const { showToast } = useToast();
+  // Errors render inside the Modal; the global toast sits behind it.
+  const [errorMessage, setErrorMessage] = useState("");
+  const hideError = useCallback(() => setErrorMessage(""), []);
   const [isPrivate, setIsPrivate] = useState<boolean>(false);
 
   const [packages, setPackages] = useState<string[]>([]);
@@ -194,10 +199,7 @@ export default function AddBookingModal({
       ? !selectedTrainerSchedule
       : !selectedSchedule || !selectedPackage;
     if (missing || !auth?.accountDetail?.profile_id) {
-      showToast({
-        message: "Mohon untuk memilih jadwal booking yang ada",
-        variant: "error",
-      });
+      setErrorMessage("Mohon untuk memilih jadwal booking yang ada");
       return;
     }
     const selectedPrivateSchedule =
@@ -214,11 +216,11 @@ export default function AddBookingModal({
       schedule_type: isPrivate ? "trainer" : "class",
     });
 
-    showToast({
-      message: res.message,
-      variant: res.success === true ? "success" : "error",
-    });
-    if (res.success !== true) return;
+    if (res.success !== true) {
+      setErrorMessage(res.message);
+      return;
+    }
+    showToast({ message: res.message, variant: "success" });
     onSuccess();
     handleClose();
   };
@@ -274,7 +276,11 @@ export default function AddBookingModal({
                   Last booking: 15 minutes before the session starts.
                 </Text>
                 <Text className="text-sm text-slate-700">
-                  Last cancellation: 3 hours before the session starts.
+                  Last check-in: 10 minutes after the session starts.
+                </Text>
+                <Text className="text-sm text-slate-700">
+                  Last re-schedule/cancellation: 3 hours before the session
+                  starts.
                 </Text>
               </View>
             </View>
@@ -523,6 +529,13 @@ export default function AddBookingModal({
           </View>
         </Pressable>
       </Pressable>
+      <Toast
+        visible={!!errorMessage}
+        message={errorMessage}
+        variant="error"
+        duration={4000}
+        onHide={hideError}
+      />
     </Modal>
   );
 }

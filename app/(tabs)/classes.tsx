@@ -1,23 +1,16 @@
 import { getBookingList } from "@/app/api/booking";
+import NoImage from "@/components/NoImage/no-image";
 import { getPurchaseList } from "@/app/api/purchase";
-import { getVariableDetail } from "@/app/api/variable";
-import {
-  createTrainerAttendance,
-  getTrainerSessionLogHistory,
-} from "@/app/api/session-log";
-import { FeedbackModal } from "@/app/classes/[id]/detail";
+import { getTrainerSessionLogHistory } from "@/app/api/session-log";
 import { BackgroundGlow } from "@/components/Theme/background";
-import { useToast } from "@/components/Toast/toast-provider";
 import { TrainerSessionCard } from "@/components/Trainer/TrainerSessionCard";
 import { useAuth } from "@/hooks/useAuth";
-import { getDistanceMeters } from "@/lib/utils";
 import { BookingSchema } from "@/type/bookings";
 import { PurchaseItemSchema } from "@/type/purchase";
 import { TrainerSessionLogHistoryItem } from "@/type/session-log";
 import { useFocusEffect } from "@react-navigation/native";
-import * as Location from "expo-location";
 import { router } from "expo-router";
-import { LogIn, User, X } from "lucide-react-native";
+import { User, X } from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -82,7 +75,7 @@ function BookingCard({
       className="w-[48%] mb-4"
     >
       <View className="bg-white rounded-2xl shadow-md relative">
-        <View className="w-full h-44 rounded-t-2xl overflow-hidden">
+        <View className="w-full aspect-square rounded-t-2xl overflow-hidden">
           {item.package_cover_image ? (
             <Image
               source={{
@@ -93,7 +86,7 @@ function BookingCard({
               resizeMode="cover"
             />
           ) : (
-            <View className="w-full h-full bg-black" />
+            <NoImage className="w-full h-full" />
           )}
         </View>
 
@@ -107,7 +100,7 @@ function BookingCard({
             paddingVertical: 7,
             borderRadius: 8,
             zIndex: 1000,
-            elevation: 30,
+            elevation: 6,
           }}
         >
           <Text
@@ -168,7 +161,7 @@ function MembershipCard({
       }
     >
       <View className="bg-white rounded-2xl shadow-md relative">
-        <View className="w-full h-44 rounded-t-2xl overflow-hidden">
+        <View className="w-full aspect-square rounded-t-2xl overflow-hidden">
           {item.package_cover_image ? (
             <Image
               source={{
@@ -179,7 +172,7 @@ function MembershipCard({
               resizeMode="cover"
             />
           ) : (
-            <View className="w-full h-full bg-black" />
+            <NoImage className="w-full h-full" />
           )}
         </View>
 
@@ -193,7 +186,7 @@ function MembershipCard({
             paddingVertical: 7,
             borderRadius: 8,
             zIndex: 1000,
-            elevation: 30,
+            elevation: 6,
           }}
         >
           <Text
@@ -248,7 +241,7 @@ function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
             typeof item.package_expiry === "number" ? (
               <Text className="text-gray-500 text-xs mt-0.5">
                 {typeof item.package_session_quota === "number"
-                  ? `Quota: ${item.package_session_quota}`
+                  ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                   : null}
                 {typeof item.package_session_quota === "number" &&
                 typeof item.package_expiry === "number"
@@ -368,12 +361,6 @@ const Home = () => {
   const memberProfileId = auth?.accountDetail?.profile_id;
   const isTrainer = auth?.accountDetail?.account_role === "Trainer";
   const trainerProfileId = auth?.accountDetail?.profile_id;
-  const { showToast } = useToast();
-  const [feedbackModal, setFeedbackModal] = useState({
-    visible: false,
-    title: "",
-    message: "",
-  });
 
   const fetchMembershipData = async ({ profileId }: { profileId: string }) => {
     try {
@@ -673,81 +660,7 @@ const Home = () => {
             </View>
           </View>
 
-          {isTrainer ? (
-            <>
-              <Pressable
-                style={({ pressed }) => ({
-                  opacity: pressed ? 0.85 : 1,
-                  transform: [{ scale: pressed ? 0.97 : 1 }],
-                })}
-                onPress={async () => {
-                  const TARGET = { latitude: 3.6338338, longitude: 98.7022789 };
-                  const radiusRes = await getVariableDetail({ variable: "Radius" });
-                  const RADIUS_METERS = Number(radiusRes.data?.value) || 10;
-                  try {
-                    const { status } =
-                      await Location.requestForegroundPermissionsAsync();
-                    if (status !== "granted") {
-                      setFeedbackModal({
-                        visible: true,
-                        title: "Location Permission Needed",
-                        message: "Aktifkan izin lokasi untuk sign in coach.",
-                      });
-                      return;
-                    }
-                    const position = await Location.getCurrentPositionAsync({
-                      accuracy: 6,
-                    });
-                    const latitude = position.coords.latitude;
-                    const longitude = position.coords.longitude;
-                    const distance = getDistanceMeters(
-                      { latitude, longitude },
-                      TARGET,
-                    );
-                    if (distance > RADIUS_METERS) {
-                      setFeedbackModal({
-                        visible: true,
-                        title: "Di Luar Radius",
-                        message: `Harus berada dalam radius ${RADIUS_METERS}m dari lokasi gym.\nJarak saat ini ${Math.round(distance)}m.`,
-                      });
-                      return;
-                    }
-                    await createTrainerAttendance({
-                      trainer_profile_id: trainerProfileId,
-                      latitude: String(latitude),
-                      longitude: String(longitude),
-                    });
-                    showToast({
-                      message: "Sign in successful!",
-                      variant: "success",
-                    });
-                  } catch (e) {
-                    showToast({
-                      message: "Failed to sign in. Please try again.",
-                      variant: "error",
-                    });
-                  }
-                }}
-              >
-                <View className="w-[148px] h-40 bg-cyan-600 rounded-3xl items-center justify-center shadow-lg gap-2.5">
-                  <View className="w-14 h-14 rounded-full bg-white/20 items-center justify-center">
-                    <LogIn size={26} color="#FFFFFF" />
-                  </View>
-                  <Text className="text-xl font-bold tracking-wide text-white">
-                    Sign In
-                  </Text>
-                </View>
-              </Pressable>
-              <FeedbackModal
-                visible={feedbackModal.visible}
-                title={feedbackModal.title}
-                message={feedbackModal.message}
-                onClose={() =>
-                  setFeedbackModal((prev) => ({ ...prev, visible: false }))
-                }
-              />
-            </>
-          ) : (
+          {!isTrainer && (
             <Pressable
               onPress={openActivePackagesPopup}
               className="w-46 h-40 bg-[#FEFEFE] rounded-3xl items-center justify-center shadow-2xl"
@@ -772,13 +685,16 @@ const Home = () => {
               Today&apos;s Sessions
             </Text>
             <View className="flex flex-row flex-wrap justify-between mx-5">
-              {loadingTrainerSessions ? (
+              {/* Only show "Loading" on first load: swapping the cards out on
+                  every refocus unmounts them (and any open checklist modal). */}
+              {loadingTrainerSessions && todaySessions.length === 0 ? (
                 <Text className="text-base text-slate-500">Loading...</Text>
               ) : todaySessions.length > 0 ? (
                 todaySessions.map((item) => (
                   <TrainerSessionCard
                     key={item.schedule_id}
                     item={item}
+                    requireSignIn
                     onRefresh={refreshTrainerSessions}
                   />
                 ))
@@ -793,13 +709,16 @@ const Home = () => {
               Past 7 Days
             </Text>
             <View className="flex flex-row flex-wrap justify-between mx-5">
-              {loadingTrainerSessions ? (
+              {/* Only show "Loading" on first load: swapping the cards out on
+                  every refocus unmounts them (and any open checklist modal). */}
+              {loadingTrainerSessions && pastSessions.length === 0 ? (
                 <Text className="text-base text-slate-500">Loading...</Text>
               ) : pastSessions.length > 0 ? (
                 pastSessions.map((item) => (
                   <TrainerSessionCard
                     key={item.schedule_id}
                     item={item}
+                    requireSignIn
                     onRefresh={refreshTrainerSessions}
                   />
                 ))

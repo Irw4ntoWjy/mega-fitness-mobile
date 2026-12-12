@@ -1,5 +1,6 @@
 // Bookings.tsx
 import { BackgroundGlow } from "@/components/Theme/background";
+import NoImage from "@/components/NoImage/no-image";
 import { useAuth } from "@/hooks/useAuth";
 import { getInitials } from "@/lib/utils";
 import { PurchaseItemSchema } from "@/type/purchase";
@@ -24,8 +25,8 @@ const statusToTab = {
 } as const;
 
 const statusLabels = {
-  "1": "Completed",
-  "2": "Completed",
+  "1": "Waiting",
+  "2": "Active",
   "3": "Completed",
   "4": "Completed",
   "5": "Refunded",
@@ -34,6 +35,8 @@ const statusLabels = {
 } as const;
 
 const tabConfig = {
+  Waiting: { icon: Clock, color: "#D97706" },
+  Active: { icon: CheckCircle, color: "#16A34A" },
   Completed: { icon: CheckCircle, color: "#0891B2" },
   Refunded: { icon: CheckCircle, color: "#16A34A" },
   Pending: { icon: Clock, color: "#EAB308" },
@@ -122,7 +125,7 @@ function TransactionCard({ item }: { item: PurchaseItemSchema }) {
             resizeMode="cover"
           />
         ) : (
-          <View className="h-24 w-24 rounded-xl bg-black" />
+          <NoImage className="h-24 w-24 rounded-xl" />
         )}
 
         <View className="ml-3 flex-1">

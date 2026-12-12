@@ -14,8 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth-storage";
 import { getInitials } from "@/lib/utils";
 import { AccountSchema, TrainerSchedule } from "@/type/profile";
-import type { PurchaseItemSchema } from "@/type/purchase";
-import type { SessionLogCount } from "@/type/session-log";
+import type { PurchaseJoined, SessionLogCount } from "@/type/session-log";
 import { formatDate } from "@/utils/datetimeFormat";
 import { BackgroundGlow } from "@components/Theme/background";
 import { router } from "expo-router";
@@ -189,11 +188,6 @@ export default function Profile() {
     useState<SessionLogCount | null>(null);
   const [sessionLogCountLoading, setSessionLogCountLoading] = useState(true);
   const [activePackagesPopupOpen, setActivePackagesPopupOpen] = useState(false);
-  const [activePackagesListLoading, setActivePackagesListLoading] =
-    useState(false);
-  const [activePackagesList, setActivePackagesList] = useState<
-    PurchaseItemSchema[]
-  >([]);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -296,6 +290,9 @@ export default function Profile() {
             data?.active_private ?? data?.activePrivate ?? 0,
           ),
           total_private: Number(data?.total_private ?? data?.totalPrivate ?? 0),
+          purchase_joined: Array.isArray(data?.purchase_joined)
+            ? data.purchase_joined
+            : [],
         });
       } else {
         setSessionLogCount(null);
@@ -307,33 +304,9 @@ export default function Profile() {
     }
   }, [customerProfileId, isTrainer]);
 
-  const fetchActivePackagesList = useCallback(async () => {
-    if (isTrainer) return;
-    if (!customerProfileId) return;
-
-    setActivePackagesListLoading(true);
-    try {
-      const res = await getPurchaseList({
-        customer_profile_id: customerProfileId,
-        purchase_status_id: "2",
-      });
-
-      if (res.success && res.data) {
-        setActivePackagesList(res.data.data ?? []);
-      } else {
-        setActivePackagesList([]);
-      }
-    } catch {
-      setActivePackagesList([]);
-    } finally {
-      setActivePackagesListLoading(false);
-    }
-  }, [customerProfileId, isTrainer]);
-
   const openActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(true);
-    fetchActivePackagesList();
-  }, [fetchActivePackagesList]);
+  }, []);
 
   const closeActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(false);
@@ -493,11 +466,11 @@ export default function Profile() {
                 </Pressable>
               </View>
 
-              {activePackagesListLoading ? (
+              {sessionLogCountLoading ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <ActivityIndicator size="small" />
                 </View>
-              ) : activePackagesList.length === 0 ? (
+              ) : !sessionLogCount?.purchase_joined?.length ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <Text className="text-gray-500">No active packages.</Text>
                 </View>
@@ -509,8 +482,11 @@ export default function Profile() {
                     paddingVertical: 8,
                   }}
                 >
-                  {activePackagesList.map((item) => (
-                    <ActivePackageCard key={item.id} item={item} />
+                  {sessionLogCount.purchase_joined.map((item) => (
+                    <ActivePackageCard
+                      key={`${item.invoice_number}-${item.package_detail_id}`}
+                      item={item}
+                    />
                   ))}
                 </ScrollView>
               )}
@@ -817,7 +793,7 @@ function SectionTitle({
   );
 }
 
-function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
+function ActivePackageCard({ item }: { item: PurchaseJoined }) {
   return (
     <View className="mb-9 min-w-50 max-w-100">
       <View className="bg-white rounded-2xl shadow-md relative">
@@ -844,7 +820,7 @@ function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
             typeof item.package_expiry === "number" ? (
               <Text className="text-gray-500 text-xs mt-0.5">
                 {typeof item.package_session_quota === "number"
-                  ? `Quota: ${item.package_session_quota}`
+                  ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                   : null}
                 {typeof item.package_session_quota === "number" &&
                 typeof item.package_expiry === "number"
@@ -855,11 +831,17 @@ function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
                   : null}
               </Text>
             ) : null}
-            {item.package_trainer_name ? (
-              <Text className="text-gray-500 text-xs mt-0.5">
-                Coach: {item.package_trainer_name}
-              </Text>
-            ) : null}
+            <Text className="text-gray-700 text-sm font-semibold mt-1">
+              {item.package_session_quota === 0
+                ? "Remaining: Unlimited"
+                : `Remaining: ${Math.max(item.package_session_quota - item.used_session, 0)} sessions`}
+            </Text>
+            <Text className="text-gray-500 text-xs mt-0.5">
+              Used: {item.used_session}
+              {item.package_session_quota === 0
+                ? " sessions"
+                : ` / ${item.package_session_quota} sessions`}
+            </Text>
           </View>
         </View>
       </View>

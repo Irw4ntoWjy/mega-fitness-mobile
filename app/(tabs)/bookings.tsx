@@ -1,4 +1,5 @@
 import { BackgroundGlow } from "@/components/Theme/background";
+import NoImage from "@/components/NoImage/no-image";
 import { useToast } from "@/components/Toast/toast-provider";
 import MemberActionList from "@/components/Trainer/member-action-list";
 import { useAuth } from "@/hooks/useAuth";
@@ -116,7 +117,7 @@ function BookingCard({ item, onCancel, showCancel }: any) {
                 resizeMode="cover"
               />
             ) : (
-              <View className="h-24 w-24 rounded-xl bg-black" />
+              <NoImage className="h-24 w-24 rounded-xl" />
             )}
 
             <View className="ml-3 flex-1">
