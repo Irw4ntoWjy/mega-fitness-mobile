@@ -220,7 +220,7 @@ export function TrainerSessionCard({
       <Pressable className="w-[48%] mb-4" onPress={handlePress}>
         <View className="bg-white rounded-2xl shadow-md relative">
           {checkingAttendance && (
-            <View className="absolute inset-0 z-50 items-center justify-center rounded-2xl bg-white/60">
+            <View className="absolute inset-0 z-50 items-center justify-center rounded-2xl bg-[rgba(255,255,255,0.6)]">
               <ActivityIndicator size="small" />
             </View>
           )}
@@ -490,7 +490,7 @@ export function TrainerSessionCard({
         transparent={true}
         onRequestClose={() => !signingIn && setSignInVisible(false)}
       >
-        <View className="flex-1 items-center justify-center bg-black/40 px-6">
+        <View className="flex-1 items-center justify-center bg-[rgba(0,0,0,0.45)] px-6">
           <View className="w-full max-w-[360px] rounded-3xl bg-white p-6">
             <View className="items-center">
               <View className="h-14 w-14 items-center justify-center rounded-full bg-[#E6FAFF]">
