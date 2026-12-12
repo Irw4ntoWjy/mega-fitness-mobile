@@ -2,6 +2,7 @@ import { deleteAccount } from "@/app/api/auth";
 import {
   formatExpiryDate,
   shouldOfferRenewal,
+  visiblePackages,
 } from "@/app/api/combobox/purchase";
 import { getPurchaseList } from "@/app/api/purchase";
 import { getSessionLogCount } from "@/app/api/session-log";
@@ -309,6 +310,10 @@ export default function Profile() {
     }
   }, [customerProfileId, isTrainer]);
 
+  const popupPackages = visiblePackages(
+    sessionLogCount?.purchase_joined ?? [],
+  );
+
   const openActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(true);
   }, []);
@@ -475,7 +480,7 @@ export default function Profile() {
                 <View className="min-h-[220px] items-center justify-center">
                   <ActivityIndicator size="small" />
                 </View>
-              ) : !sessionLogCount?.purchase_joined?.length ? (
+              ) : popupPackages.length === 0 ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <Text className="text-gray-500">No active packages.</Text>
                 </View>
@@ -487,7 +492,7 @@ export default function Profile() {
                     paddingVertical: 8,
                   }}
                 >
-                  {sessionLogCount.purchase_joined.map((item) => (
+                  {popupPackages.map((item) => (
                     <ActivePackageCard
                       key={`${item.invoice_number}-${item.package_detail_id}`}
                       item={item}

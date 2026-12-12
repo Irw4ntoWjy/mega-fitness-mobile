@@ -2,6 +2,7 @@ import {
   formatExpiryDate,
   getActivePeriod,
   shouldOfferRenewal,
+  visiblePackages,
 } from "@/app/api/combobox/purchase";
 import NoImage from "@/components/NoImage/no-image";
 import ZoomButton from "@/components/ImageZoomModal/zoom-button";
@@ -584,6 +585,10 @@ export default function Home() {
       setCommissionProgressLoading(false);
     }
   }, [customerProfileId, isTrainer]);
+
+  const popupPackages = visiblePackages(
+    sessionLogCount?.purchase_joined ?? [],
+  );
 
   const openActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(true);
@@ -1275,7 +1280,7 @@ export default function Home() {
                 <View className="min-h-[220px] items-center justify-center">
                   <ActivityIndicator size="small" />
                 </View>
-              ) : !sessionLogCount?.purchase_joined?.length ? (
+              ) : popupPackages.length === 0 ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <Text className="text-gray-500">No packages.</Text>
                 </View>
@@ -1287,7 +1292,7 @@ export default function Home() {
                     paddingVertical: 8,
                   }}
                 >
-                  {sessionLogCount.purchase_joined.map((item) => (
+                  {popupPackages.map((item) => (
                     <ActivePackageCard
                       key={`${item.invoice_number}-${item.package_detail_id}`}
                       item={item}

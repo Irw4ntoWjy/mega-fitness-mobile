@@ -37,6 +37,16 @@ export function formatExpiryDate(expiredAt?: string | null) {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
+// Packages for the member's package popup: an expired unlimited package
+// (quota 0) is neither usable nor renewable, so it's left out.
+export function visiblePackages<
+  T extends { purchase_status_id: string; package_session_quota: number },
+>(items: T[]) {
+  return items.filter(
+    (p) => !(p.purchase_status_id === "4" && p.package_session_quota === 0),
+  );
+}
+
 // Add-on CTA only for packages that are done: completed (3) or expired (4).
 // Unlimited packages (quota 0) can't take an add-on.
 export function shouldOfferRenewal(item: {
