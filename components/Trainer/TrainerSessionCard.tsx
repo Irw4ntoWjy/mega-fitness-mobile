@@ -3,15 +3,23 @@ import {
   createTrainerAttendance,
   getTrainerAttendanceList,
 } from "@/app/api/session-log";
-import NoImage from "@/components/NoImage/no-image";
 import { getVariableDetail } from "@/app/api/variable";
+import NoImage from "@/components/NoImage/no-image";
 import { useToast } from "@/components/Toast/toast-provider";
 import { getDistanceMeters, getInitials } from "@/lib/utils";
 import { TrainerSessionLogHistoryItem } from "@/type/session-log";
+import { useFocusEffect } from "@react-navigation/native";
 import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Check, LogIn } from "lucide-react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  Clock,
+  LogIn,
+  MapPin,
+  Users,
+} from "lucide-react-native";
 import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -24,6 +32,19 @@ import {
 } from "react-native";
 
 const GYM_LOCATION = { latitude: 3.6338338, longitude: 98.7022789 };
+
+async function getSignInPosition() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+  return Location.getLastKnownPositionAsync({ maxAge: 60_000 });
+}
 
 interface TrainerSessionCardProps {
   item: TrainerSessionLogHistoryItem;
@@ -121,12 +142,28 @@ export function TrainerSessionCard({
         setSignInError("Aktifkan izin lokasi untuk sign in coach.");
         return;
       }
-      const position = await Location.getCurrentPositionAsync({ accuracy: 6 });
+      if (!(await Location.hasServicesEnabledAsync())) {
+        setSignInError(
+          "GPS/lokasi di HP sedang mati. Nyalakan dulu lalu coba lagi.",
+        );
+        return;
+      }
+      const position = await getSignInPosition();
+      if (!position) {
+        setSignInError(
+          "Lokasi belum terdeteksi. Tunggu sebentar (coba di dekat jendela/area terbuka) lalu tekan Sign In lagi.",
+        );
+        return;
+      }
       const { latitude, longitude } = position.coords;
       const distance = getDistanceMeters({ latitude, longitude }, GYM_LOCATION);
       if (distance > radiusMeters) {
+        const away =
+          distance >= 1000
+            ? `${(distance / 1000).toFixed(1).replace(".", ",")} km`
+            : `${Math.round(distance)} m`;
         setSignInError(
-          `Harus berada dalam radius ${radiusMeters}m dari lokasi gym. Jarak saat ini ${Math.round(distance)}m.`,
+          `Kamu sedang berada sekitar ${away} dari gym. Sign in hanya bisa dilakukan di area gym.`,
         );
         return;
       }
@@ -180,10 +217,7 @@ export function TrainerSessionCard({
 
   return (
     <>
-      <Pressable
-        className="w-[48%] mb-4"
-        onPress={handlePress}
-      >
+      <Pressable className="w-[48%] mb-4" onPress={handlePress}>
         <View className="bg-white rounded-2xl shadow-md relative">
           {checkingAttendance && (
             <View className="absolute inset-0 z-50 items-center justify-center rounded-2xl bg-white/60">
@@ -456,40 +490,100 @@ export function TrainerSessionCard({
         transparent={true}
         onRequestClose={() => !signingIn && setSignInVisible(false)}
       >
-        <View className="flex-1 items-center justify-center bg-black/30 px-6">
-          <View className="w-full max-w-[360px] rounded-2xl bg-white p-6">
-            <Text className="text-black font-semibold text-xl mb-1">
-              {item.product_name}
-            </Text>
-            <Text className="text-gray-500 text-sm mb-4">
-              {item.schedule_date} • {item.time_start} - {item.time_end}
-            </Text>
-            <Text className="text-gray-700 text-base mb-4">
-              Sign in dulu untuk memulai sesi ini.
-            </Text>
-            {signInError ? (
-              <Text className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                {signInError}
+        <View className="flex-1 items-center justify-center bg-black/40 px-6">
+          <View className="w-full max-w-[360px] rounded-3xl bg-white p-6">
+            <View className="items-center">
+              <View className="h-14 w-14 items-center justify-center rounded-full bg-[#E6FAFF]">
+                <LogIn size={26} color="#0891B2" />
+              </View>
+              <Text className="mt-3 text-xl font-bold text-slate-900">
+                Sign In Sesi
               </Text>
+              <Text className="mt-1 text-center text-sm text-slate-500">
+                Sign in dulu sebelum mengisi kehadiran member.
+              </Text>
+            </View>
+
+            <View className="mt-5 gap-2 rounded-2xl bg-slate-50 p-4">
+              <View className="flex-row items-center gap-2">
+                <Text
+                  className="flex-1 text-base font-semibold text-slate-900"
+                  numberOfLines={2}
+                >
+                  {item.product_name}
+                </Text>
+                <View className="rounded-full bg-[#E6FAFF] px-2.5 py-1">
+                  <Text className="text-xs font-semibold text-[#0F6B7E]">
+                    {item.product_type_name}
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <CalendarDays size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.schedule_date}
+                </Text>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <Clock size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.time_start} - {item.time_end}
+                </Text>
+              </View>
+              {item.location ? (
+                <View className="flex-row items-center gap-2">
+                  <MapPin size={15} color="#64748B" />
+                  <Text className="text-sm text-slate-600">
+                    {item.location}
+                  </Text>
+                </View>
+              ) : null}
+              <View className="flex-row items-center gap-2">
+                <Users size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.members?.length ?? 0} member
+                </Text>
+              </View>
+            </View>
+
+            <View className="mt-3 flex-row items-center gap-1.5">
+              <MapPin size={13} color="#94A3B8" />
+              <Text className="flex-1 text-xs text-slate-400">
+                Pastikan kamu berada di area gym dan izin lokasi aktif.
+              </Text>
+            </View>
+
+            {signInError ? (
+              <View className="mt-3 flex-row items-start gap-2 rounded-xl bg-red-50 p-3">
+                <AlertTriangle size={16} color="#B91C1C" />
+                <Text className="flex-1 text-sm text-red-700">
+                  {signInError}
+                </Text>
+              </View>
             ) : null}
+
             <Pressable
               onPress={handleSignIn}
               disabled={signingIn}
-              className={`flex-row items-center justify-center gap-2 rounded-lg bg-cyan-600 py-3 ${signingIn ? "opacity-60" : ""}`}
+              className={`mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-cyan-600 py-3.5 ${signingIn ? "opacity-60" : ""}`}
             >
               {signingIn ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
                 <LogIn size={18} color="#fff" />
               )}
-              <Text className="text-white font-bold text-base">Sign In</Text>
+              <Text className="text-white font-bold text-base">
+                {signingIn ? "Checking location..." : "Sign In"}
+              </Text>
             </Pressable>
             <Pressable
               onPress={() => setSignInVisible(false)}
               disabled={signingIn}
-              className="mt-2 bg-gray-200 rounded-lg py-2.5 items-center"
+              className="mt-1 items-center py-3"
             >
-              <Text className="text-gray-700 font-bold text-base">Close</Text>
+              <Text className="text-sm font-semibold text-slate-500">
+                Nanti saja
+              </Text>
             </Pressable>
           </View>
         </View>
