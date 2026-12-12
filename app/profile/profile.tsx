@@ -1,4 +1,8 @@
 import { deleteAccount } from "@/app/api/auth";
+import {
+  formatExpiryDate,
+  shouldOfferRenewal,
+} from "@/app/api/combobox/purchase";
 import { getPurchaseList } from "@/app/api/purchase";
 import { getSessionLogCount } from "@/app/api/session-log";
 import { getWeekRange } from "@/components/dateWeekRange";
@@ -13,12 +17,13 @@ import { useToast } from "@/components/Toast/toast-provider";
 import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth-storage";
 import { getInitials } from "@/lib/utils";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
 import { AccountSchema, TrainerSchedule } from "@/type/profile";
 import type { PurchaseJoined, SessionLogCount } from "@/type/session-log";
 import { formatDate } from "@/utils/datetimeFormat";
 import { BackgroundGlow } from "@components/Theme/background";
 import { router } from "expo-router";
-import { Pencil, X } from "lucide-react-native";
+import { MessageCircle, Pencil, X } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -812,13 +817,13 @@ function ActivePackageCard({ item }: { item: PurchaseJoined }) {
         <View className="flex-row items-center justify-between px-4 py-4">
           <View className="flex-1 pr-2">
             {item.product_type_name ? (
-              <Text className="text-gray-500 text-xs mt-1">
+              <Text className="text-gray-500 text-sm mt-1">
                 {item.product_type_name}
               </Text>
             ) : null}
             {typeof item.package_session_quota === "number" ||
             typeof item.package_expiry === "number" ? (
-              <Text className="text-gray-500 text-xs mt-0.5">
+              <Text className="text-gray-500 text-sm mt-0.5">
                 {typeof item.package_session_quota === "number"
                   ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                   : null}
@@ -836,12 +841,30 @@ function ActivePackageCard({ item }: { item: PurchaseJoined }) {
                 ? "Remaining: Unlimited"
                 : `Remaining: ${Math.max(item.package_session_quota - item.used_session, 0)} sessions`}
             </Text>
-            <Text className="text-gray-500 text-xs mt-0.5">
+            <Text className="text-gray-500 text-sm mt-0.5">
               Used: {item.used_session}
               {item.package_session_quota === 0
                 ? " sessions"
                 : ` / ${item.package_session_quota} sessions`}
             </Text>
+            {formatExpiryDate(item.expired_at) ? (
+              <Text className="text-gray-700 text-sm font-semibold mt-1">
+                {item.purchase_status_id === "4" ? "Expired on" : "Expires"}:{" "}
+                {formatExpiryDate(item.expired_at)}
+              </Text>
+            ) : null}
+            {/* Add-on CTA for completed / expired packages. */}
+            {shouldOfferRenewal(item) ? (
+              <Pressable
+                onPress={openAdminWhatsApp}
+                className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] py-2.5"
+              >
+                <MessageCircle size={16} color="#0F6B7E" />
+                <Text className="text-sm font-semibold text-[#0F6B7E]">
+                  Add On / Perpanjang
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </View>

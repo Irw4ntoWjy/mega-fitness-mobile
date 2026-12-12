@@ -1,4 +1,8 @@
-import { getActivePeriod } from "@/app/api/combobox/purchase";
+import {
+  formatExpiryDate,
+  getActivePeriod,
+  shouldOfferRenewal,
+} from "@/app/api/combobox/purchase";
 import NoImage from "@/components/NoImage/no-image";
 import ZoomButton from "@/components/ImageZoomModal/zoom-button";
 import SnapCarousel from "@/components/Carousel/snap-carousel";
@@ -18,6 +22,7 @@ import { checkSession } from "@/lib/auth-session";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAuth, getStoredAccountDetail, logout } from "@/lib/auth-storage";
 import { fetcher } from "@/lib/fetcher";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
 import { getInitials } from "@/lib/utils";
 import type { CommissionProgressItem } from "@/type/commission";
 import type { PurchaseItemSchema, PurchaseReminder } from "@/type/purchase";
@@ -31,6 +36,7 @@ import {
   FileText,
   HelpCircle,
   LogOut,
+  MessageCircle,
   Package,
   QrCode,
   Settings,
@@ -1093,6 +1099,8 @@ export default function Home() {
 
   function ActivePackageCard({ item }: { item: PurchaseJoined }) {
     const isWaiting = String(item.purchase_status_id) === "1";
+    const isExpired = String(item.purchase_status_id) === "4";
+    const isCompleted = String(item.purchase_status_id) === "3";
     return (
       <View className="mb-9 min-w-50 max-w-100">
         <View className="bg-white rounded-2xl shadow-md relative">
@@ -1100,11 +1108,21 @@ export default function Home() {
             <View className="w-full flex flex-row justify-start items-center">
               <View
                 className={`mr-2 rounded-full px-2 py-1 ${
-                  isWaiting ? "bg-amber-400" : "bg-emerald-400"
+                  isWaiting
+                    ? "bg-amber-400"
+                    : isExpired || isCompleted
+                      ? "bg-gray-400"
+                      : "bg-emerald-400"
                 }`}
               >
                 <Text className="text-xs font-bold text-white">
-                  {isWaiting ? "Waiting" : "Active"}
+                  {isWaiting
+                    ? "Waiting"
+                    : isExpired
+                      ? "Expired"
+                      : isCompleted
+                        ? "Completed"
+                        : "Active"}
                 </Text>
               </View>
               <Text className="flex-1 text-white font-bold text-lg">
@@ -1121,13 +1139,13 @@ export default function Home() {
                 </Text>
               ) : null}
               {item.product_type_name ? (
-                <Text className="text-gray-500 text-xs mt-1">
+                <Text className="text-gray-500 text-sm mt-1">
                   {item.product_type_name}
                 </Text>
               ) : null}
               {typeof item.package_session_quota === "number" ||
               typeof item.package_expiry === "number" ? (
-                <Text className="text-gray-500 text-xs mt-0.5">
+                <Text className="text-gray-500 text-sm mt-0.5">
                   {typeof item.package_session_quota === "number"
                     ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                     : null}
@@ -1145,15 +1163,33 @@ export default function Home() {
                   ? "Remaining: Unlimited"
                   : `Remaining: ${Math.max(item.package_session_quota - item.used_session, 0)} sessions`}
               </Text>
-              <Text className="text-gray-500 text-xs mt-0.5">
+              <Text className="text-gray-500 text-sm mt-0.5">
                 Used: {item.used_session}
                 {item.package_session_quota === 0
                   ? " sessions"
                   : ` / ${item.package_session_quota} sessions`}
               </Text>
-              <Text className="text-gray-500 text-xs mt-0.5">
+              <Text className="text-gray-500 text-sm mt-0.5">
                 Active Date: {getActivePeriod(item)}
               </Text>
+              {formatExpiryDate(item.expired_at) ? (
+                <Text className="text-gray-700 text-sm font-semibold mt-1">
+                  {item.purchase_status_id === "4" ? "Expired on" : "Expires"}:{" "}
+                  {formatExpiryDate(item.expired_at)}
+                </Text>
+              ) : null}
+              {/* Add-on CTA for completed / expired packages. */}
+              {shouldOfferRenewal(item) ? (
+                <Pressable
+                  onPress={openAdminWhatsApp}
+                  className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] py-2.5"
+                >
+                  <MessageCircle size={16} color="#0F6B7E" />
+                  <Text className="text-sm font-semibold text-[#0F6B7E]">
+                    Add On / Perpanjang
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         </View>

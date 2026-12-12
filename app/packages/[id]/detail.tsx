@@ -1,6 +1,6 @@
 import { getPackageDetail } from "@/app/api/package";
 import NoImage from "@/components/NoImage/no-image";
-import { getVariableDetail } from "@/app/api/variable";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
 import ImageZoomModal from "@/components/ImageZoomModal/image-zoom-modal";
 import { BackgroundGlow } from "@/components/Theme/background";
 import { getInitials } from "@/lib/utils";
@@ -11,7 +11,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -49,19 +48,6 @@ export default function ProductDetail() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const insets = useSafeAreaInsets();
 
-  const openWhatsApp = async () => {
-    try {
-      const res = await getVariableDetail({ variable: "Whatsapp" });
-      const number = res.data?.value_string;
-      if (!res.success || !number) {
-        console.log("WhatsApp number not found");
-        return;
-      }
-      await Linking.openURL(`https://wa.me/${number}`);
-    } catch (err) {
-      console.log("WhatsApp open error:", err);
-    }
-  };
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -193,7 +179,7 @@ export default function ProductDetail() {
         }}
       >
         <Pressable
-          onPress={openWhatsApp}
+          onPress={openAdminWhatsApp}
           className="w-[80%] h-14 rounded-xl items-center justify-center bg-cyan-600"
         >
           <Text className="text-white text-xl font-semibold">Buy Package</Text>

@@ -24,6 +24,24 @@ export async function getPurchaseCombobox(payload?: {
   };
 }
 
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// "2027-01-08 07:00:00" -> "8 Jan 2027"; null when there's no expiry yet
+// (waiting packages get one on activation).
+export function formatExpiryDate(expiredAt?: string | null) {
+  const [y, m, d] = (expiredAt?.split(/[ T]/)[0] ?? "").split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
+
+// Add-on CTA only for packages that are done: completed (3) or expired (4).
+export function shouldOfferRenewal(item: { purchase_status_id: string }) {
+  return item.purchase_status_id === "3" || item.purchase_status_id === "4";
+}
+
 export function getActivePeriod(item: {
   activated_at?: string | null;
   expired_at?: string | null;

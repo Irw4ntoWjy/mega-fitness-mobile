@@ -7,7 +7,7 @@ import { PurchaseItemSchema } from "@/type/purchase";
 import { formatDurationFromMinutes } from "@/utils/datetimeFormat";
 import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
-import { CheckCircle, Clock, XCircle } from "lucide-react-native";
+import { CalendarX, CheckCircle, Clock, XCircle } from "lucide-react-native";
 import React, { useCallback, useState } from "react";
 import { FlatList, Image, Pressable, Text, View } from "react-native";
 import { getPurchaseList } from "../api/purchase";
@@ -28,7 +28,7 @@ const statusLabels = {
   "1": "Waiting",
   "2": "Active",
   "3": "Completed",
-  "4": "Completed",
+  "4": "Expired",
   "5": "Refunded",
   "0": "Pending",
   "-1": "Rejected",
@@ -37,6 +37,7 @@ const statusLabels = {
 const tabConfig = {
   Waiting: { icon: Clock, color: "#D97706" },
   Active: { icon: CheckCircle, color: "#16A34A" },
+  Expired: { icon: CalendarX, color: "#6B7280" },
   Completed: { icon: CheckCircle, color: "#0891B2" },
   Refunded: { icon: CheckCircle, color: "#16A34A" },
   Pending: { icon: Clock, color: "#EAB308" },
