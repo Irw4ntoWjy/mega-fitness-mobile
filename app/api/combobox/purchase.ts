@@ -38,7 +38,12 @@ export function formatExpiryDate(expiredAt?: string | null) {
 }
 
 // Add-on CTA only for packages that are done: completed (3) or expired (4).
-export function shouldOfferRenewal(item: { purchase_status_id: string }) {
+// Unlimited packages (quota 0) can't take an add-on.
+export function shouldOfferRenewal(item: {
+  purchase_status_id: string;
+  package_session_quota: number;
+}) {
+  if (item.package_session_quota === 0) return false;
   return item.purchase_status_id === "3" || item.purchase_status_id === "4";
 }
 
