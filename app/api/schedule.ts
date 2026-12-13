@@ -4,7 +4,7 @@ import { ScheduleClassSchema, TrainerSchedule } from "@/type/schedule";
 
 export function getClassScheduleList(payload?: {
   product_id?: string;
-  is_full: false;
+  is_full?: boolean;
   date_from: string;
   date_to: string;
   is_available?: boolean;

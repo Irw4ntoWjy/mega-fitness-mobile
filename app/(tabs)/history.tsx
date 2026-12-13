@@ -2,13 +2,21 @@ import {
   getSessionLogHistoryList,
   getTrainerSessionLogHistory,
 } from "@/app/api/session-log";
+import ClassScheduleTab from "@/components/Schedule/class-schedule-tab";
 import { useAuth } from "@/hooks/useAuth";
 import { SessionLogProductType } from "@/type/session-log";
 import { formatDurationFromMinutes } from "@/utils/datetimeFormat";
 import { BackgroundGlow } from "@components/Theme/background";
 import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
-import { ChevronLeft, ChevronRight, Timer } from "lucide-react-native";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Timer,
+  type LucideIcon,
+} from "lucide-react-native";
 import React, { useCallback, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { getMembershipSessionLogList } from "../api/membership";
@@ -118,7 +126,7 @@ function EventCard({
                   </Text>
                 ) : null}
 
-                <View className="flex-row justify-between w-full">
+                <View className="flex-row justify-between w-full gap-3">
                   <Text className="text-white/90 text-sm" numberOfLines={1}>
                     {coach}
                   </Text>
@@ -258,7 +266,52 @@ function DayRow({
   );
 }
 
-export default function Profile() {
+type TabKey = "class" | "history";
+
+const TABS: { key: TabKey; label: string; Icon: LucideIcon }[] = [
+  { key: "class", label: "Class Schedule", Icon: CalendarDays },
+  { key: "history", label: "History", Icon: Clock3 },
+];
+
+export default function ScheduleScreen() {
+  const [activeTab, setActiveTab] = useState<TabKey>("class");
+
+  return (
+    <View className="flex-1">
+      <BackgroundGlow />
+
+      <View className="mx-6 mt-20 mb-3 flex-row rounded-2xl bg-white p-1 shadow-sm">
+        {TABS.map(({ key, label, Icon }) => {
+          const active = key === activeTab;
+          return (
+            <Pressable
+              key={key}
+              onPress={() => setActiveTab(key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              className={`flex-1 flex-row items-center justify-center rounded-xl py-2.5 ${
+                active ? "bg-[#0891B2]" : ""
+              }`}
+            >
+              <Icon size={18} color={active ? "#FFFFFF" : "#6B7280"} />
+              <Text
+                className={`ml-2 text-sm font-semibold ${
+                  active ? "text-white" : "text-gray-500"
+                }`}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {activeTab === "class" ? <ClassScheduleTab /> : <HistoryTab />}
+    </View>
+  );
+}
+
+function HistoryTab() {
   const { auth } = useAuth();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -481,9 +534,7 @@ export default function Profile() {
 
   return (
     <View className="flex-1">
-      <BackgroundGlow />
-
-      <View className="mx-6 mt-20 mb-4">
+      <View className="mx-6 mb-4">
         <Pressable
           className="bg-white shadow-neutral-400/50 shadow-sm rounded-2xl p-4"
           onPress={() => setPickerOpen(true)}

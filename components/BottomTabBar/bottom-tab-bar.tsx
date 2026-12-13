@@ -61,6 +61,9 @@ const BottomTabBar = ({
   };
 
   const getDisplayLabel = (routeName: string) => {
+    if (routeName === "index") return "Home";
+    if (routeName === "history") return "Schedule";
+
     if (isTrainer) {
       if (routeName === "transaction") return "Journal";
       if (routeName === "bookings") return "Assessment";
@@ -113,7 +116,7 @@ const BottomTabBar = ({
             },
             history: {
               order: 6,
-              text: "Ini halaman Riwayat.\nLihat sesi yang sudah kamu ikuti dan catat latihanmu di jurnal.",
+              text: "Ini halaman Jadwal.\nLihat jadwal kelas, serta riwayat sesi yang sudah kamu ikuti dan jurnal latihanmu.",
             },
             transaction: {
               order: 7,

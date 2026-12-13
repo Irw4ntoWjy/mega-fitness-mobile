@@ -24,6 +24,8 @@ export const scheduleClassSchema = z.object({
     .optional(),
 
   capacity: z.number().optional(),
+  member_count: z.number().optional(),
+  is_full: z.boolean().optional(),
 
   created_at: z.string().optional(),
   created_by: z.string().optional(),
