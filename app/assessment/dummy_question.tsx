@@ -415,10 +415,16 @@ export const PARQ_DECLARATION = {
   ],
 };
 
+// the only groups asked before a member's first booking
+export const BOOKING_GROUPS = [
+  "Member Acknowledgment",
+  "Quick Comprehension Check",
+];
+
 export const QUESTION_META = [
   {
     section: 1,
-    subtitle: "Kesiapan Aktivitas Fisik",
+    subtitle: "Kesiapan Aktivitas",
     data: [
       ...[
         "MFC TERM & CONDITION: I have read, understood, and agree to follow all MFC Term & condition.",

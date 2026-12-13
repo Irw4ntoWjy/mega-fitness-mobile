@@ -27,9 +27,22 @@ import {
   Text,
   View,
 } from "react-native";
-import { PARQ_DECLARATION, QUESTION_META } from "./dummy_question";
+import {
+  BOOKING_GROUPS,
+  PARQ_DECLARATION,
+  QUESTION_META,
+} from "./dummy_question";
 
 const cleanKey = (key: string) => key.replace(/^\d+[A-Z]?-/, "");
+
+const BOOKING_QUESTIONS = [
+  {
+    ...QUESTION_META[0],
+    data: QUESTION_META[0].data.filter(
+      (q: any) => BOOKING_GROUPS.includes(q.group),
+    ),
+  },
+];
 
 function toCurrentQuestions(saved: Record<string, AnswerValue>) {
   const byText: Record<string, AnswerValue> = {};
@@ -45,11 +58,15 @@ function toCurrentQuestions(saved: Record<string, AnswerValue>) {
 export default function AssessmentDetail() {
   const { auth, loading: loadingAuth } = useAuth();
   const isTrainer = auth?.accountDetail?.account_role === "Trainer";
-  const { memberProfileId, assessmentId, edit } = useLocalSearchParams<{
-    memberProfileId?: string;
-    assessmentId?: string;
-    edit?: string;
-  }>();
+  const { memberProfileId, assessmentId, edit, booking } =
+    useLocalSearchParams<{
+      memberProfileId?: string;
+      assessmentId?: string;
+      edit?: string;
+      booking?: string;
+    }>();
+  // opened by the booking gate: short form, all of it required
+  const isBookingForm = booking === "1";
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SectionSchema[]>([]);
@@ -132,7 +149,8 @@ export default function AssessmentDetail() {
         );
 
         // editing always uses the current questions; viewing shows what was saved
-        setData(isEditMode ? (QUESTION_META as SectionSchema[]) : answerJson);
+        const questions = isBookingForm ? BOOKING_QUESTIONS : QUESTION_META;
+        setData(isEditMode ? (questions as SectionSchema[]) : answerJson);
 
         const initialAnswers: Record<string, AnswerValue> = {};
 
@@ -193,7 +211,15 @@ export default function AssessmentDetail() {
     };
 
     fetchData();
-  }, [loadingAuth, auth, isTrainer, memberProfileId, assessmentId, edit]);
+  }, [
+    loadingAuth,
+    auth,
+    isTrainer,
+    memberProfileId,
+    assessmentId,
+    edit,
+    isBookingForm,
+  ]);
 
   useEffect(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
@@ -328,6 +354,9 @@ export default function AssessmentDetail() {
 
       if (section.section === 1 && !isTrainer) {
         const missingKeys = data
+          .filter(
+            (q: any) => !isBookingForm || BOOKING_GROUPS.includes(q.group),
+          )
           .filter((q) => !isAnswered(q.rawAnswer))
           .map((q) => `${section.section}-${q.key.en}`);
 
@@ -407,6 +436,12 @@ export default function AssessmentDetail() {
             createdAt: row.created_at,
           };
         }
+      }
+
+      // back to Bookings so the member can continue booking
+      if (isBookingForm && res.success === true) {
+        router.back();
+        return;
       }
 
       setIsEditMode(false);

@@ -356,9 +356,12 @@ export default function Bookings() {
       });
 
       if (!checkAssessmentRes.data?.done_assessment) {
-        router.push("/assessment/detail");
+        router.push({
+          pathname: "/assessment/detail",
+          params: { booking: "1" },
+        });
         showToast({
-          message: "Assessment section 1 required before booking",
+          message: "Please complete the assessment before booking",
           variant: "error",
           duration: 2500,
         });
