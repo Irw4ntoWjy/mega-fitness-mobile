@@ -8,17 +8,21 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   Dumbbell,
   NotebookPen,
+  Package,
   Pencil,
   type LucideIcon,
 } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   ScrollView,
   Text,
@@ -244,7 +248,7 @@ function TypeCheckbox({
   label: string;
   color: string;
   checked: boolean;
-  count: number;
+  count: number | string;
   onToggle: () => void;
 }) {
   return (
@@ -272,6 +276,10 @@ function TypeCheckbox({
   );
 }
 
+const PAGE_SIZE = 10;
+
+const groupKeyOf = (g: JournalListGroup) => `${g.member_profile_id}-${g.package_detail_id}`;
+
 function JournalTab() {
   const { loadingAuth, profileId } = useProfileId();
   const [groups, setGroups] = useState<JournalListGroup[]>([]);
@@ -280,36 +288,77 @@ function JournalTab() {
     Class: true,
     Private: true,
   });
+  const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
 
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const pages = useRef(1);
+  const busy = useRef(false);
+  // a response from before the latest refresh is ignored
+  const version = useRef(0);
+
+  // on focus, reload everything loaded so far so the list and scroll position stay
   useFocusEffect(
     useCallback(() => {
       if (loadingAuth || !profileId) return;
-      let cancelled = false;
+      const mine = ++version.current;
+      busy.current = true;
+      setMoreFailed(false);
 
       (async () => {
-        try {
-          setLoading(true);
-          const res = await getJournalList({ member_profile_id: profileId });
-          if (!cancelled) {
-            setGroups(
-              res.success && Array.isArray(res.data)
-                ? res.data.filter((g) => g.sessions?.length > 0)
-                : [],
-            );
-          }
-        } catch (err) {
-          console.error(err);
-          if (!cancelled) setGroups([]);
-        } finally {
-          if (!cancelled) setLoading(false);
+        const res = await getJournalList({
+          member_profile_id: profileId,
+          page: 1,
+          limit: pages.current * PAGE_SIZE,
+        });
+        if (mine !== version.current) return;
+        if (res.success && res.data) {
+          setGroups(res.data.data ?? []);
+          setHasMore((res.data.total_data ?? 0) > pages.current * PAGE_SIZE);
         }
+        busy.current = false;
+        setLoadingMore(false);
+        setLoading(false);
       })();
 
       return () => {
-        cancelled = true;
+        version.current++;
+        busy.current = false;
       };
     }, [loadingAuth, profileId]),
   );
+
+  const loadMore = useCallback(async () => {
+    if (!profileId || !hasMore || busy.current) return;
+    const mine = version.current;
+    const page = pages.current + 1;
+    busy.current = true;
+    setLoadingMore(true);
+    setMoreFailed(false);
+
+    const res = await getJournalList({
+      member_profile_id: profileId,
+      page,
+      limit: PAGE_SIZE,
+    });
+    if (mine !== version.current) return;
+
+    if (res.success && res.data) {
+      const next = res.data.data ?? [];
+      pages.current = page;
+      // append below what is shown; a package that moved between pages is not repeated
+      setGroups((prev) => {
+        const seen = new Set(prev.map(groupKeyOf));
+        return [...prev, ...next.filter((g) => !seen.has(groupKeyOf(g)))];
+      });
+      setHasMore(page < res.data.total_page);
+    } else {
+      setMoreFailed(true);
+    }
+    busy.current = false;
+    setLoadingMore(false);
+  }, [profileId, hasMore]);
 
   // backend already sorts sessions newest first; order groups by their latest session
   const sortedGroups = useMemo(() => {
@@ -317,7 +366,9 @@ function JournalTab() {
       Math.max(
         ...g.sessions.map((x) => toTime(`${x.schedule_date}T${x.time_start}`)),
       );
-    return [...groups].sort((a, b) => latest(b) - latest(a));
+    return groups
+      .filter((g) => g.sessions?.length > 0)
+      .sort((a, b) => latest(b) - latest(a));
   }, [groups]);
 
   // anything that isn't Private (e.g. "Class") counts as a class
@@ -326,7 +377,7 @@ function JournalTab() {
 
   const counts = useMemo(() => {
     const c: Record<SessionType, number> = { Class: 0, Private: 0 };
-    for (const g of groups) c[typeOf(g)] += g.sessions.length;
+    for (const g of groups) c[typeOf(g)] += 1;
     return c;
   }, [groups]);
 
@@ -334,6 +385,12 @@ function JournalTab() {
     () => sortedGroups.filter((g) => typeFilter[typeOf(g)]),
     [sortedGroups, typeFilter],
   );
+
+  // a filter can hide every loaded package while later pages still have matches
+  const anyFilter = typeFilter.Class || typeFilter.Private;
+  useEffect(() => {
+    if (visibleGroups.length === 0 && anyFilter && !moreFailed) loadMore();
+  }, [visibleGroups.length, anyFilter, moreFailed, loadMore]);
 
   if (loadingAuth || !profileId || loading) return <Loading />;
   if (sortedGroups.length === 0) {
@@ -349,7 +406,8 @@ function JournalTab() {
             label={key}
             color={color}
             checked={typeFilter[key]}
-            count={counts[key]}
+            // "+" while there are pages still to load
+            count={hasMore ? `${counts[key]}+` : counts[key]}
             onToggle={() =>
               setTypeFilter((prev) => ({ ...prev, [key]: !prev[key] }))
             }
@@ -357,62 +415,104 @@ function JournalTab() {
         ))}
       </View>
 
-      {visibleGroups.length === 0 ? (
-        <EmptyState
-          Icon={NotebookPen}
-          text={
-            typeFilter.Class || typeFilter.Private
-              ? "No journal entries for this filter"
-              : "Select Class or Private to see entries"
-          }
-        />
-      ) : (
-    <ScrollView
-      className="flex-1"
-      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-      showsVerticalScrollIndicator={false}
-    >
-      {visibleGroups.map((group) => {
-        const isPrivate = group.product_type_name === "Private";
-        return (
-          <View
-            key={`${group.member_profile_id}-${group.package_detail_id}`}
-            className="mb-4"
-          >
-            <View className="mb-2 flex-row items-center px-1">
-              <Text
-                className="flex-shrink text-base font-bold text-gray-800"
-                numberOfLines={1}
-              >
-                {group.package_name || group.product_name}
-              </Text>
-              <View
-                className="ml-2 rounded-full px-2 py-0.5"
-                style={{ backgroundColor: isPrivate ? ACCENT : "#DAA770" }}
-              >
-                <Text className="text-[10px] font-semibold text-white">
-                  {group.product_type_name}
-                </Text>
-              </View>
-              <Text className="ml-auto text-xs text-gray-500">
-                {group.sessions.length}{" "}
-                {group.sessions.length === 1 ? "entry" : "entries"}
-              </Text>
-            </View>
-
-            {group.sessions.map((session) => (
-              <JournalSessionCard
-                key={session.session_log_id}
-                session={session}
+      <FlatList
+        className="flex-1"
+        data={visibleGroups}
+        keyExtractor={groupKeyOf}
+        extraData={openKeys}
+        contentContainerStyle={{ padding: 16, paddingBottom: 40, flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
+        onEndReached={moreFailed ? undefined : loadMore}
+        onEndReachedThreshold={0.4}
+        ListEmptyComponent={
+          hasMore && anyFilter ? null : (
+            <EmptyState
+              Icon={NotebookPen}
+              text={
+                anyFilter
+                  ? "No journal entries for this filter"
+                  : "Select Class or Private to see entries"
+              }
+            />
+          )
+        }
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator className="py-4" />
+          ) : moreFailed ? (
+            <Pressable onPress={loadMore} accessibilityRole="button" className="items-center py-4">
+              <Text className="font-semibold text-[#0891B2]">Couldn&apos;t load more. Tap to retry</Text>
+            </Pressable>
+          ) : null
+        }
+        renderItem={({ item: group }) => {
+          const key = groupKeyOf(group);
+          const open = Boolean(openKeys[key]);
+          return (
+            <View className="mb-3">
+              <JournalPackageCard
                 group={group}
+                open={open}
+                onToggle={() =>
+                  setOpenKeys((prev) => ({ ...prev, [key]: !prev[key] }))
+                }
               />
-            ))}
-          </View>
-        );
-      })}
-    </ScrollView>
-      )}
+              {open ? (
+                <View className="mt-3 pl-4">
+                  {group.sessions.map((session) => (
+                    <JournalSessionCard
+                      key={session.session_log_id}
+                      session={session}
+                      group={group}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          );
+        }}
+      />
     </View>
+  );
+}
+
+function JournalPackageCard({
+  group,
+  open,
+  onToggle,
+}: {
+  group: JournalListGroup;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const isPrivate = group.product_type_name === "Private";
+  const Chevron = open ? ChevronUp : ChevronDown;
+
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      className="flex-row items-center rounded-xl border border-[#30B8C4] bg-white px-4 py-4"
+    >
+      <View className="w-10 h-10 rounded-full bg-[#E0F5F8] items-center justify-center">
+        <Package size={20} color={ACCENT} />
+      </View>
+      <View className="ml-3 flex-1 items-start">
+        <Text className="text-base font-semibold text-black" numberOfLines={1}>
+          {group.package_name || group.product_name}
+        </Text>
+        <View
+          className="mt-1 rounded-full px-2 py-0.5"
+          style={{ backgroundColor: isPrivate ? ACCENT : "#DAA770" }}
+        >
+          <Text className="text-[10px] font-semibold text-white">
+            {group.product_type_name}
+          </Text>
+        </View>
+      </View>
+      <Chevron size={20} color="#0F6B7E" />
+    </Pressable>
   );
 }
 

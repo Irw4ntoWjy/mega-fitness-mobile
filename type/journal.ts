@@ -92,3 +92,10 @@ export const journalListGroupSchema = z.object({
 });
 
 export type JournalListGroup = z.infer<typeof journalListGroupSchema>;
+
+export type JournalListPage = {
+  current_page: number;
+  total_page: number;
+  total_data: number;
+  data: JournalListGroup[];
+};

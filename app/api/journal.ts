@@ -1,5 +1,5 @@
 import { fetcher } from "@/lib/fetcher";
-import type { JournalDetail, JournalListGroup } from "@/type/journal";
+import type { JournalDetail, JournalListPage } from "@/type/journal";
 
 export function createJournal(payload: {
   session_log_id: string;
@@ -36,12 +36,14 @@ export function getJournalDetail(payload: { session_log_id: string }) {
   });
 }
 
-/** journals grouped per package; both filters are optional */
+/** journals grouped per package, paged by package; both filters are optional */
 export function getJournalList(payload: {
   member_profile_id?: string;
   package_detail_id?: string;
+  page: number;
+  limit: number;
 }) {
-  return fetcher<JournalListGroup[]>("/journal/list", {
+  return fetcher<JournalListPage>("/journal/list", {
     body: payload,
     auth: true,
   });
