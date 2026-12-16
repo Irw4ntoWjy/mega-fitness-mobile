@@ -79,18 +79,30 @@ export function approveSessionLog(session_log_id: string) {
   });
 }
 
-export function createTrainerAttendance({
-  trainer_profile_id,
-  longitude,
-  latitude,
-}: {
+export function getTrainerAttendanceList(payload: {
+  schedule_id: string;
+  schedule_type: string;
   trainer_profile_id: string;
+}) {
+  return fetcher<{ total_data: number; data: unknown[] }>(
+    "/trainer-attendance/list",
+    {
+      body: { page: 1, limit: -1, ...payload },
+      auth: true,
+    },
+  );
+}
+
+export function createTrainerAttendance(payload: {
+  trainer_profile_id: string;
+  schedule_id: string;
+  schedule_type: string;
   longitude: string;
   latitude: string;
 }) {
   return fetcher("/trainer-attendance/create", {
     method: "POST",
-    body: { trainer_profile_id, longitude, latitude },
+    body: payload,
     auth: true,
   });
 }

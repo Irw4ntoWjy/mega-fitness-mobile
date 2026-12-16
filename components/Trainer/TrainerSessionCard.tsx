@@ -1,22 +1,68 @@
-import { approveSessionLog } from "@/app/api/session-log";
+import {
+  approveSessionLog,
+  createTrainerAttendance,
+  getTrainerAttendanceList,
+} from "@/app/api/session-log";
+import { getVariableDetail } from "@/app/api/variable";
+import NoImage from "@/components/NoImage/no-image";
 import { useToast } from "@/components/Toast/toast-provider";
-import { getInitials } from "@/lib/utils";
+import { getDistanceMeters, getInitials } from "@/lib/utils";
 import { TrainerSessionLogHistoryItem } from "@/type/session-log";
+import { useFocusEffect } from "@react-navigation/native";
+import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Check } from "lucide-react-native";
-import React, { useState } from "react";
-import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  Clock,
+  LogIn,
+  MapPin,
+  Users,
+} from "lucide-react-native";
+import React, { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+
+const GYM_LOCATION = { latitude: 3.6338338, longitude: 98.7022789 };
+
+async function getSignInPosition() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+  return Location.getLastKnownPositionAsync({ maxAge: 60_000 });
+}
 
 interface TrainerSessionCardProps {
   item: TrainerSessionLogHistoryItem;
   onRefresh?: () => void;
+  // Ongoing sessions: trainer must sign in (attendance) before the checklist opens.
+  requireSignIn?: boolean;
 }
 
 export function TrainerSessionCard({
   item,
   onRefresh,
+  requireSignIn = false,
 }: TrainerSessionCardProps) {
   const [modalVisible, setModalVisible] = useState(false);
+  const [signInVisible, setSignInVisible] = useState(false);
+  const [checkingAttendance, setCheckingAttendance] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [signInError, setSignInError] = useState("");
   const [checked, setChecked] = useState<{ [id: string]: boolean }>(() => {
     const initial: { [id: string]: boolean } = {};
     (item.members || []).forEach((m) => {
@@ -26,12 +72,118 @@ export function TrainerSessionCard({
   });
   const [loadingApprove, setLoadingApprove] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
+  // RN Modals sit above every screen, so pushing the journal with the
+  // checklist open drags the Modal along. Slide the Modal out first, push the
+  // journal once it's gone, and reopen the checklist when the trainer returns.
+  const returningFromJournal = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!returningFromJournal.current) return;
+      returningFromJournal.current = false;
+      setModalVisible(true);
+    }, []),
+  );
+  const openJournal = (params: Record<string, string>) => {
+    setModalVisible(false);
+    // ponytail: ≈ the Modal's slide-out duration; Modal.onDismiss is iOS-only.
+    setTimeout(() => {
+      returningFromJournal.current = true;
+      router.push({ pathname: "/journal/journal", params });
+    }, 320);
+  };
   const { showToast } = useToast();
 
   const statusId = String(item.session_log_status_id);
   const statusBg = statusId === "1" ? "#64748B" : "#16A34A";
   const statusName =
     statusId === "1" ? "Belum Dikonfirmasi" : "Telah Dikonfirmasi";
+
+  const attendancePayload = {
+    trainer_profile_id: item.trainer_profile_id,
+    schedule_id: item.schedule_id,
+    schedule_type: item.schedule_type,
+  };
+
+  const handlePress = async () => {
+    if (statusId === "3" || checkingAttendance) return;
+    if (!requireSignIn) {
+      setModalVisible(true);
+      return;
+    }
+    setCheckingAttendance(true);
+    try {
+      const res = await getTrainerAttendanceList(attendancePayload);
+      if (!res.success) {
+        showToast({ message: res.message, variant: "error" });
+        return;
+      }
+      if ((res.data?.data?.length ?? 0) > 0) {
+        setModalVisible(true);
+      } else {
+        setSignInError("");
+        setSignInVisible(true);
+      }
+    } catch {
+      showToast({ message: "Gagal cek kehadiran coach.", variant: "error" });
+    } finally {
+      setCheckingAttendance(false);
+    }
+  };
+
+  // Errors stay inline: the global toast renders behind the Modal.
+  const handleSignIn = async () => {
+    setSigningIn(true);
+    setSignInError("");
+    try {
+      const radiusRes = await getVariableDetail({ variable: "Radius" });
+      const radiusMeters = Number(radiusRes.data?.value) || 10;
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setSignInError("Aktifkan izin lokasi untuk sign in coach.");
+        return;
+      }
+      if (!(await Location.hasServicesEnabledAsync())) {
+        setSignInError(
+          "GPS/lokasi di HP sedang mati. Nyalakan dulu lalu coba lagi.",
+        );
+        return;
+      }
+      const position = await getSignInPosition();
+      if (!position) {
+        setSignInError(
+          "Lokasi belum terdeteksi. Tunggu sebentar (coba di dekat jendela/area terbuka) lalu tekan Sign In lagi.",
+        );
+        return;
+      }
+      const { latitude, longitude } = position.coords;
+      const distance = getDistanceMeters({ latitude, longitude }, GYM_LOCATION);
+      if (distance > radiusMeters) {
+        const away =
+          distance >= 1000
+            ? `${(distance / 1000).toFixed(1).replace(".", ",")} km`
+            : `${Math.round(distance)} m`;
+        setSignInError(
+          `Kamu sedang berada sekitar ${away} dari gym. Sign in hanya bisa dilakukan di area gym.`,
+        );
+        return;
+      }
+      const res = await createTrainerAttendance({
+        ...attendancePayload,
+        latitude: String(latitude),
+        longitude: String(longitude),
+      });
+      if (!res.success) {
+        setSignInError(res.message);
+        return;
+      }
+      setSignInVisible(false);
+      showToast({ message: "Sign in successful!", variant: "success" });
+    } catch {
+      setSignInError("Failed to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const handleCheck = (id: string) => {
     setChecked((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -65,14 +217,14 @@ export function TrainerSessionCard({
 
   return (
     <>
-      <Pressable
-        className="w-[48%] mb-4"
-        onPress={() => {
-          if (statusId !== "3") setModalVisible(true);
-        }}
-      >
+      <Pressable className="w-[48%] mb-4" onPress={handlePress}>
         <View className="bg-white rounded-2xl shadow-md relative">
-          <View className="w-full h-44 rounded-t-2xl overflow-hidden">
+          {checkingAttendance && (
+            <View className="absolute inset-0 z-50 items-center justify-center rounded-2xl bg-[rgba(255,255,255,0.6)]">
+              <ActivityIndicator size="small" />
+            </View>
+          )}
+          <View className="w-full aspect-square rounded-t-2xl overflow-hidden">
             {item.package_cover_image ? (
               <Image
                 source={{
@@ -83,7 +235,7 @@ export function TrainerSessionCard({
                 resizeMode="cover"
               />
             ) : (
-              <View className="w-full h-full bg-black" />
+              <NoImage className="w-full h-full" />
             )}
           </View>
           <View
@@ -96,7 +248,7 @@ export function TrainerSessionCard({
               paddingVertical: 7,
               borderRadius: 8,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -280,14 +432,11 @@ export function TrainerSessionCard({
                                 const diffDays = diffMs / (1000 * 60 * 60 * 24);
                                 editable = diffDays <= 7 && diffDays >= 0;
                               }
-                              router.push({
-                                pathname: "/journal/journal",
-                                params: {
-                                  sessionLogId: member.session_log_id,
-                                  sessionDuration,
-                                  eventType: "Private",
-                                  editable: editable ? "false" : "true",
-                                },
+                              openJournal({
+                                sessionLogId: member.session_log_id,
+                                sessionDuration,
+                                eventType: "Private",
+                                editable: editable ? "false" : "true",
                               });
                               setTimeout(() => setIsNavigating(false), 1000);
                             }}
@@ -331,6 +480,110 @@ export function TrainerSessionCard({
               disabled={loadingApprove}
             >
               <Text className="text-gray-700 font-bold text-base">Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal
+        visible={signInVisible}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => !signingIn && setSignInVisible(false)}
+      >
+        <View className="flex-1 items-center justify-center bg-[rgba(0,0,0,0.45)] px-6">
+          <View className="w-full max-w-[360px] rounded-3xl bg-white p-6">
+            <View className="items-center">
+              <View className="h-14 w-14 items-center justify-center rounded-full bg-[#E6FAFF]">
+                <LogIn size={26} color="#0891B2" />
+              </View>
+              <Text className="mt-3 text-xl font-bold text-slate-900">
+                Sign In Sesi
+              </Text>
+              <Text className="mt-1 text-center text-sm text-slate-500">
+                Sign in dulu sebelum mengisi kehadiran member.
+              </Text>
+            </View>
+
+            <View className="mt-5 gap-2 rounded-2xl bg-slate-50 p-4">
+              <View className="flex-row items-center gap-2">
+                <Text
+                  className="flex-1 text-base font-semibold text-slate-900"
+                  numberOfLines={2}
+                >
+                  {item.product_name}
+                </Text>
+                <View className="rounded-full bg-[#E6FAFF] px-2.5 py-1">
+                  <Text className="text-xs font-semibold text-[#0F6B7E]">
+                    {item.product_type_name}
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <CalendarDays size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.schedule_date}
+                </Text>
+              </View>
+              <View className="flex-row items-center gap-2">
+                <Clock size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.time_start} - {item.time_end}
+                </Text>
+              </View>
+              {item.location ? (
+                <View className="flex-row items-center gap-2">
+                  <MapPin size={15} color="#64748B" />
+                  <Text className="text-sm text-slate-600">
+                    {item.location}
+                  </Text>
+                </View>
+              ) : null}
+              <View className="flex-row items-center gap-2">
+                <Users size={15} color="#64748B" />
+                <Text className="text-sm text-slate-600">
+                  {item.members?.length ?? 0} member
+                </Text>
+              </View>
+            </View>
+
+            <View className="mt-3 flex-row items-center gap-1.5">
+              <MapPin size={13} color="#94A3B8" />
+              <Text className="flex-1 text-xs text-slate-400">
+                Pastikan kamu berada di area gym dan izin lokasi aktif.
+              </Text>
+            </View>
+
+            {signInError ? (
+              <View className="mt-3 flex-row items-start gap-2 rounded-xl bg-red-50 p-3">
+                <AlertTriangle size={16} color="#B91C1C" />
+                <Text className="flex-1 text-sm text-red-700">
+                  {signInError}
+                </Text>
+              </View>
+            ) : null}
+
+            <Pressable
+              onPress={handleSignIn}
+              disabled={signingIn}
+              className={`mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-cyan-600 py-3.5 ${signingIn ? "opacity-60" : ""}`}
+            >
+              {signingIn ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <LogIn size={18} color="#fff" />
+              )}
+              <Text className="text-white font-bold text-base">
+                {signingIn ? "Checking location..." : "Sign In"}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setSignInVisible(false)}
+              disabled={signingIn}
+              className="mt-1 items-center py-3"
+            >
+              <Text className="text-sm font-semibold text-slate-500">
+                Nanti saja
+              </Text>
             </Pressable>
           </View>
         </View>

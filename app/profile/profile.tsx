@@ -1,4 +1,9 @@
 import { deleteAccount } from "@/app/api/auth";
+import {
+  formatExpiryDate,
+  shouldOfferRenewal,
+  visiblePackages,
+} from "@/app/api/combobox/purchase";
 import { getPurchaseList } from "@/app/api/purchase";
 import { getSessionLogCount } from "@/app/api/session-log";
 import { getWeekRange } from "@/components/dateWeekRange";
@@ -13,13 +18,13 @@ import { useToast } from "@/components/Toast/toast-provider";
 import { useAuth } from "@/hooks/useAuth";
 import { logout } from "@/lib/auth-storage";
 import { getInitials } from "@/lib/utils";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
 import { AccountSchema, TrainerSchedule } from "@/type/profile";
-import type { PurchaseItemSchema } from "@/type/purchase";
-import type { SessionLogCount } from "@/type/session-log";
+import type { PurchaseJoined, SessionLogCount } from "@/type/session-log";
 import { formatDate } from "@/utils/datetimeFormat";
 import { BackgroundGlow } from "@components/Theme/background";
 import { router } from "expo-router";
-import { Pencil, X } from "lucide-react-native";
+import { MessageCircle, Pencil, X } from "lucide-react-native";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -189,11 +194,6 @@ export default function Profile() {
     useState<SessionLogCount | null>(null);
   const [sessionLogCountLoading, setSessionLogCountLoading] = useState(true);
   const [activePackagesPopupOpen, setActivePackagesPopupOpen] = useState(false);
-  const [activePackagesListLoading, setActivePackagesListLoading] =
-    useState(false);
-  const [activePackagesList, setActivePackagesList] = useState<
-    PurchaseItemSchema[]
-  >([]);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -296,6 +296,9 @@ export default function Profile() {
             data?.active_private ?? data?.activePrivate ?? 0,
           ),
           total_private: Number(data?.total_private ?? data?.totalPrivate ?? 0),
+          purchase_joined: Array.isArray(data?.purchase_joined)
+            ? data.purchase_joined
+            : [],
         });
       } else {
         setSessionLogCount(null);
@@ -307,33 +310,13 @@ export default function Profile() {
     }
   }, [customerProfileId, isTrainer]);
 
-  const fetchActivePackagesList = useCallback(async () => {
-    if (isTrainer) return;
-    if (!customerProfileId) return;
-
-    setActivePackagesListLoading(true);
-    try {
-      const res = await getPurchaseList({
-        customer_profile_id: customerProfileId,
-        purchase_status_id: "2",
-      });
-
-      if (res.success && res.data) {
-        setActivePackagesList(res.data.data ?? []);
-      } else {
-        setActivePackagesList([]);
-      }
-    } catch {
-      setActivePackagesList([]);
-    } finally {
-      setActivePackagesListLoading(false);
-    }
-  }, [customerProfileId, isTrainer]);
+  const popupPackages = visiblePackages(
+    sessionLogCount?.purchase_joined ?? [],
+  );
 
   const openActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(true);
-    fetchActivePackagesList();
-  }, [fetchActivePackagesList]);
+  }, []);
 
   const closeActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(false);
@@ -493,11 +476,11 @@ export default function Profile() {
                 </Pressable>
               </View>
 
-              {activePackagesListLoading ? (
+              {sessionLogCountLoading ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <ActivityIndicator size="small" />
                 </View>
-              ) : activePackagesList.length === 0 ? (
+              ) : popupPackages.length === 0 ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <Text className="text-gray-500">No active packages.</Text>
                 </View>
@@ -509,8 +492,11 @@ export default function Profile() {
                     paddingVertical: 8,
                   }}
                 >
-                  {activePackagesList.map((item) => (
-                    <ActivePackageCard key={item.id} item={item} />
+                  {popupPackages.map((item) => (
+                    <ActivePackageCard
+                      key={`${item.invoice_number}-${item.package_detail_id}`}
+                      item={item}
+                    />
                   ))}
                 </ScrollView>
               )}
@@ -817,7 +803,7 @@ function SectionTitle({
   );
 }
 
-function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
+function ActivePackageCard({ item }: { item: PurchaseJoined }) {
   return (
     <View className="mb-9 min-w-50 max-w-100">
       <View className="bg-white rounded-2xl shadow-md relative">
@@ -836,15 +822,15 @@ function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
         <View className="flex-row items-center justify-between px-4 py-4">
           <View className="flex-1 pr-2">
             {item.product_type_name ? (
-              <Text className="text-gray-500 text-xs mt-1">
+              <Text className="text-gray-500 text-sm mt-1">
                 {item.product_type_name}
               </Text>
             ) : null}
             {typeof item.package_session_quota === "number" ||
             typeof item.package_expiry === "number" ? (
-              <Text className="text-gray-500 text-xs mt-0.5">
+              <Text className="text-gray-500 text-sm mt-0.5">
                 {typeof item.package_session_quota === "number"
-                  ? `Quota: ${item.package_session_quota}`
+                  ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                   : null}
                 {typeof item.package_session_quota === "number" &&
                 typeof item.package_expiry === "number"
@@ -855,10 +841,34 @@ function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
                   : null}
               </Text>
             ) : null}
-            {item.package_trainer_name ? (
-              <Text className="text-gray-500 text-xs mt-0.5">
-                Coach: {item.package_trainer_name}
+            <Text className="text-gray-700 text-sm font-semibold mt-1">
+              {item.package_session_quota === 0
+                ? "Remaining: Unlimited"
+                : `Remaining: ${Math.max(item.package_session_quota - item.used_session, 0)} sessions`}
+            </Text>
+            <Text className="text-gray-500 text-sm mt-0.5">
+              Used: {item.used_session}
+              {item.package_session_quota === 0
+                ? " sessions"
+                : ` / ${item.package_session_quota} sessions`}
+            </Text>
+            {formatExpiryDate(item.expired_at) ? (
+              <Text className="text-gray-700 text-sm font-semibold mt-1">
+                {item.purchase_status_id === "4" ? "Expired on" : "Expires"}:{" "}
+                {formatExpiryDate(item.expired_at)}
               </Text>
+            ) : null}
+            {/* Add-on CTA for completed / expired packages. */}
+            {shouldOfferRenewal(item) ? (
+              <Pressable
+                onPress={openAdminWhatsApp}
+                className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] py-2.5"
+              >
+                <MessageCircle size={16} color="#0F6B7E" />
+                <Text className="text-sm font-semibold text-[#0F6B7E]">
+                  Add On / Perpanjang
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         </View>

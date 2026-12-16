@@ -1,4 +1,6 @@
 import { getPackageList } from "@/app/api/package";
+import NoImage from "@/components/NoImage/no-image";
+import ZoomButton from "@/components/ImageZoomModal/zoom-button";
 import { BackgroundGlow } from "@/components/Theme/background";
 import { router, useRouter } from "expo-router";
 import {
@@ -95,18 +97,23 @@ function PackageCard({ item }: { item: Package }) {
   return (
     <Pressable className="w-[48%] mb-4" onPress={handlePress}>
       <View className="bg-white rounded-2xl shadow-md relative">
-        <View className="w-full h-44 rounded-t-2xl overflow-hidden bg-black">
+        <View className="w-full aspect-square rounded-t-2xl overflow-hidden bg-[#E6FAFF]">
           {item.image && item.image !== "null" && item.image !== "" ? (
-            <Image
-              source={{
-                uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
-                cache: "reload",
-              }}
-              className="w-full h-full"
-              resizeMode="cover"
-            />
+            <>
+              <Image
+                source={{
+                  uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
+                  cache: "reload",
+                }}
+                className="w-full h-full"
+                resizeMode="cover"
+              />
+              <ZoomButton
+                uri={`${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`}
+              />
+            </>
           ) : (
-            <View className="w-full h-full bg-black" />
+            <NoImage className="w-full h-full" />
           )}
         </View>
 
@@ -121,7 +128,7 @@ function PackageCard({ item }: { item: Package }) {
               paddingVertical: 5,
               borderRadius: 10,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -152,7 +159,7 @@ function PackageCard({ item }: { item: Package }) {
               paddingVertical: 7,
               borderRadius: 8,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -286,6 +293,14 @@ export default function ListPackages({ navigation, route }: Props) {
     fetchPackages();
   }, [fetchPackages]);
 
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPackages();
+    setRefreshing(false);
+  }, [fetchPackages]);
+
   return (
     <View style={{ flex: 1 }}>
       <BackgroundGlow />
@@ -361,6 +376,8 @@ export default function ListPackages({ navigation, route }: Props) {
           data={visiblePackages}
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <PackageCard item={item} />}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           numColumns={2}
           columnWrapperStyle={{ justifyContent: "space-between" }}
           contentContainerStyle={{

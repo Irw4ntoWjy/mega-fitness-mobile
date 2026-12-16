@@ -2,14 +2,12 @@ import { router } from "expo-router";
 import {
   Bell,
   ChevronLeft,
-  FileText,
   NotebookPenIcon,
 } from "lucide-react-native";
-import { ReactNode, useState } from "react";
+import { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/hooks/useAuth";
-import TermsModal from "../auth/terms-and-condition-modal";
 
 type HeaderNavBarProps = {
   title?: string;
@@ -31,7 +29,6 @@ export default function HeaderNavBar({
   onBack,
 }: HeaderNavBarProps) {
   const insets = useSafeAreaInsets();
-  const [termsVisible, setTermsVisible] = useState(false);
   const { auth } = useAuth();
   const isTrainer = auth?.accountDetail?.account_role === "Trainer";
   return (
@@ -78,19 +75,9 @@ export default function HeaderNavBar({
           >
             <NotebookPenIcon size={18} color="black" />
           </HeaderIcon>
-          <HeaderIcon onPress={() => setTermsVisible(true)}>
-            <FileText size={18} color="black" />
-          </HeaderIcon>
-
           <HeaderIcon onPress={() => router.push("/notification/notification")}>
             <Bell size={18} color="black" />
           </HeaderIcon>
-
-          <TermsModal
-            visible={termsVisible}
-            onView={true}
-            onDecline={() => setTermsVisible(false)}
-          />
         </View>
       ) : null}
     </View>

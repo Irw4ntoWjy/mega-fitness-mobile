@@ -1,8 +1,18 @@
-import { getActivePeriod } from "@/app/api/combobox/purchase";
+import {
+  formatExpiryDate,
+  getActivePeriod,
+  shouldOfferRenewal,
+  visiblePackages,
+} from "@/app/api/combobox/purchase";
+import NoImage from "@/components/NoImage/no-image";
+import ZoomButton from "@/components/ImageZoomModal/zoom-button";
+import SnapCarousel from "@/components/Carousel/snap-carousel";
 import { getCommissionProgress } from "@/app/api/commission";
 import { getPackageList } from "@/app/api/package";
 import { getPurchaseList, getPurchaseReminder } from "@/app/api/purchase";
 import { getSessionLogCount } from "@/app/api/session-log";
+import TermsModal from "@/components/auth/terms-and-condition-modal";
+import ScheduleImages from "@/components/ScheduleImages/schedule-images";
 import { WarningCard } from "@/components/Member/warning-card";
 import { ActivePackagesSessionsCard } from "@/components/Profile/active-package-session";
 // import { TimeAvailabilityData } from "@/components/Profile/time-availability";
@@ -13,6 +23,7 @@ import { checkSession } from "@/lib/auth-session";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAuth, getStoredAccountDetail, logout } from "@/lib/auth-storage";
 import { fetcher } from "@/lib/fetcher";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
 import { getInitials } from "@/lib/utils";
 import type { CommissionProgressItem } from "@/type/commission";
 import {
@@ -20,15 +31,17 @@ import {
   USE_DUMMY_COMMISSION_PROGRESS,
 } from "@/components/Trainer/dummy-commission-progress";
 import type { PurchaseItemSchema, PurchaseReminder } from "@/type/purchase";
-import type { SessionLogCount } from "@/type/session-log";
+import type { PurchaseJoined, SessionLogCount } from "@/type/session-log";
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import {
   ArrowRight,
   Bell,
   CalendarDays,
+  FileText,
   HelpCircle,
   LogOut,
+  MessageCircle,
   Package,
   QrCode,
   Settings,
@@ -42,6 +55,7 @@ import {
   Image,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   useWindowDimensions,
@@ -245,12 +259,8 @@ export default function Home() {
     useState<SessionLogCount | null>(null);
   const [sessionLogCountLoading, setSessionLogCountLoading] = useState(true);
   const [memberQrOpen, setMemberQrOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [activePackagesPopupOpen, setActivePackagesPopupOpen] = useState(false);
-  const [activePackagesListLoading, setActivePackagesListLoading] =
-    useState(false);
-  const [activePackagesList, setActivePackagesList] = useState<
-    PurchaseItemSchema[]
-  >([]);
   const [purchaseRemindersLoading, setPurchaseRemindersLoading] =
     useState(false);
   const [purchaseReminders, setPurchaseReminders] = useState<
@@ -366,8 +376,8 @@ export default function Home() {
             (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60);
 
           if (diffInHours <= 1) {
-            // show the tutorial only once per account
-            const seenKey = `tutorial_seen_${auth.accountDetail.account_code ?? auth.accountDetail.account_id}`;
+            // show the tutorial only once per account; account_id, not account_code (code changes US -> MB once a package is added)
+            const seenKey = `tutorial_seen_${auth.accountDetail.account_id ?? auth.accountDetail.account_code}`;
             try {
               if (await AsyncStorage.getItem(seenKey)) return;
               await AsyncStorage.setItem(seenKey, "1");
@@ -513,6 +523,9 @@ export default function Home() {
             data?.active_private ?? data?.activePrivate ?? 0,
           ),
           total_private: Number(data?.total_private ?? data?.totalPrivate ?? 0),
+          purchase_joined: Array.isArray(data?.purchase_joined)
+            ? data.purchase_joined
+            : [],
         };
         setSessionLogCount(normalized);
       } else {
@@ -522,34 +535,6 @@ export default function Home() {
       setSessionLogCount(null);
     } finally {
       setSessionLogCountLoading(false);
-    }
-  }, [customerProfileId, isTrainer]);
-
-  const fetchActivePackagesList = useCallback(async () => {
-    if (isTrainer) return;
-    if (!customerProfileId) return;
-    setActivePackagesListLoading(true);
-    try {
-      // "2" = active, "1" = accepted but waiting for activation
-      const [activeRes, waitingRes] = await Promise.all([
-        getPurchaseList({
-          customer_profile_id: customerProfileId,
-          purchase_status_id: "2",
-        }),
-        getPurchaseList({
-          customer_profile_id: customerProfileId,
-          purchase_status_id: "1",
-        }),
-      ]);
-
-      setActivePackagesList([
-        ...(activeRes.success ? (activeRes.data?.data ?? []) : []),
-        ...(waitingRes.success ? (waitingRes.data?.data ?? []) : []),
-      ]);
-    } catch {
-      setActivePackagesList([]);
-    } finally {
-      setActivePackagesListLoading(false);
     }
   }, [customerProfileId, isTrainer]);
 
@@ -609,10 +594,13 @@ export default function Home() {
     }
   }, [customerProfileId, isTrainer]);
 
+  const popupPackages = visiblePackages(
+    sessionLogCount?.purchase_joined ?? [],
+  );
+
   const openActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(true);
-    fetchActivePackagesList();
-  }, [fetchActivePackagesList]);
+  }, []);
 
   const closeActivePackagesPopup = useCallback(() => {
     setActivePackagesPopupOpen(false);
@@ -659,6 +647,28 @@ export default function Home() {
       isTrainer,
     ]),
   );
+
+  // pull-to-refresh: each fetcher already skips itself for trainers / missing profile
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([
+      loadAccountDetail(),
+      fetchBuyPackages(),
+      fetchActivePackagesTotal(),
+      fetchSessionLogCount(),
+      fetchPurchaseReminders(),
+      fetchCommissionProgress(),
+    ]);
+    setRefreshing(false);
+  }, [
+    loadAccountDetail,
+    fetchBuyPackages,
+    fetchActivePackagesTotal,
+    fetchSessionLogCount,
+    fetchPurchaseReminders,
+    fetchCommissionProgress,
+  ]);
 
   const scrollRef = useRef<ScrollView>(null);
   const activePackagesRef = useRef<View>(null);
@@ -708,6 +718,7 @@ export default function Home() {
       </View>
     );
   }
+
 
   const activeClassSessions = sessionLogCount?.active_class ?? 0;
   const totalClassSessions = sessionLogCount?.total_class ?? 0;
@@ -761,18 +772,23 @@ export default function Home() {
         onPress={handlePress}
       >
         <View className="bg-white rounded-2xl shadow-md relative">
-          <View className="w-full h-44 rounded-t-2xl overflow-hidden bg-black">
+          <View className="w-full aspect-square rounded-t-2xl overflow-hidden bg-[#E6FAFF]">
             {item.image && item.image !== "null" && item.image !== "" ? (
-              <Image
-                source={{
-                  uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
-                  cache: "reload",
-                }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              <>
+                <Image
+                  source={{
+                    uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
+                    cache: "reload",
+                  }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+                <ZoomButton
+                  uri={`${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`}
+                />
+              </>
             ) : (
-              <View className="w-full h-full bg-black" />
+              <NoImage className="w-full h-full" />
             )}
           </View>
 
@@ -787,7 +803,7 @@ export default function Home() {
                 paddingVertical: 5,
                 borderRadius: 10,
                 zIndex: 1000,
-                elevation: 30,
+                elevation: 6,
               }}
             >
               <Text
@@ -814,7 +830,7 @@ export default function Home() {
               paddingVertical: 7,
               borderRadius: 8,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -875,18 +891,23 @@ export default function Home() {
         onPress={handlePress}
       >
         <View className="bg-white rounded-2xl shadow-md relative">
-          <View className="w-full h-44 rounded-t-2xl overflow-hidden bg-black">
+          <View className="w-full aspect-square rounded-t-2xl overflow-hidden bg-[#E6FAFF]">
             {item.image && item.image !== "null" && item.image !== "" ? (
-              <Image
-                source={{
-                  uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
-                  cache: "reload",
-                }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              <>
+                <Image
+                  source={{
+                    uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
+                    cache: "reload",
+                  }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+                <ZoomButton
+                  uri={`${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`}
+                />
+              </>
             ) : (
-              <View className="w-full h-full bg-black" />
+              <NoImage className="w-full h-full" />
             )}
           </View>
 
@@ -901,7 +922,7 @@ export default function Home() {
                 paddingVertical: 5,
                 borderRadius: 10,
                 zIndex: 1000,
-                elevation: 30,
+                elevation: 6,
               }}
             >
               <Text
@@ -928,7 +949,7 @@ export default function Home() {
               paddingVertical: 7,
               borderRadius: 8,
               zIndex: 1000,
-              elevation: 30,
+              elevation: 6,
             }}
           >
             <Text
@@ -997,18 +1018,23 @@ export default function Home() {
         onPress={handlePress}
       >
         <View className="bg-white rounded-2xl shadow-md relative">
-          <View className="w-full h-44 rounded-t-2xl overflow-hidden bg-black">
+          <View className="w-full aspect-square rounded-t-2xl overflow-hidden bg-[#E6FAFF]">
             {item.image && item.image !== "null" && item.image !== "" ? (
-              <Image
-                source={{
-                  uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
-                  cache: "reload",
-                }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
+              <>
+                <Image
+                  source={{
+                    uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`,
+                    cache: "reload",
+                  }}
+                  className="w-full h-full"
+                  resizeMode="cover"
+                />
+                <ZoomButton
+                  uri={`${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(item.image)}`}
+                />
+              </>
             ) : (
-              <View className="w-full h-full bg-black" />
+              <NoImage className="w-full h-full" />
             )}
           </View>
 
@@ -1023,7 +1049,7 @@ export default function Home() {
                 paddingVertical: 5,
                 borderRadius: 10,
                 zIndex: 1000,
-                elevation: 30,
+                elevation: 6,
               }}
             >
               <Text
@@ -1052,7 +1078,7 @@ export default function Home() {
                 paddingVertical: 7,
                 borderRadius: 8,
                 zIndex: 1000,
-                elevation: 30,
+                elevation: 6,
               }}
             >
               <Text
@@ -1084,8 +1110,10 @@ export default function Home() {
     );
   }
 
-  function ActivePackageCard({ item }: { item: PurchaseItemSchema }) {
+  function ActivePackageCard({ item }: { item: PurchaseJoined }) {
     const isWaiting = String(item.purchase_status_id) === "1";
+    const isExpired = String(item.purchase_status_id) === "4";
+    const isCompleted = String(item.purchase_status_id) === "3";
     return (
       <View className="mb-9 min-w-50 max-w-100">
         <View className="bg-white rounded-2xl shadow-md relative">
@@ -1093,11 +1121,21 @@ export default function Home() {
             <View className="w-full flex flex-row justify-start items-center">
               <View
                 className={`mr-2 rounded-full px-2 py-1 ${
-                  isWaiting ? "bg-amber-400" : "bg-emerald-400"
+                  isWaiting
+                    ? "bg-amber-400"
+                    : isExpired || isCompleted
+                      ? "bg-gray-400"
+                      : "bg-emerald-400"
                 }`}
               >
                 <Text className="text-xs font-bold text-white">
-                  {isWaiting ? "Waiting" : "Active"}
+                  {isWaiting
+                    ? "Waiting"
+                    : isExpired
+                      ? "Expired"
+                      : isCompleted
+                        ? "Completed"
+                        : "Active"}
                 </Text>
               </View>
               <Text className="flex-1 text-white font-bold text-lg">
@@ -1114,15 +1152,15 @@ export default function Home() {
                 </Text>
               ) : null}
               {item.product_type_name ? (
-                <Text className="text-gray-500 text-xs mt-1">
+                <Text className="text-gray-500 text-sm mt-1">
                   {item.product_type_name}
                 </Text>
               ) : null}
               {typeof item.package_session_quota === "number" ||
               typeof item.package_expiry === "number" ? (
-                <Text className="text-gray-500 text-xs mt-0.5">
+                <Text className="text-gray-500 text-sm mt-0.5">
                   {typeof item.package_session_quota === "number"
-                    ? `Quota: ${item.package_session_quota}`
+                    ? `Quota: ${item.package_session_quota === 0 ? "Unlimited" : item.package_session_quota}`
                     : null}
                   {typeof item.package_session_quota === "number" &&
                   typeof item.package_expiry === "number"
@@ -1133,14 +1171,38 @@ export default function Home() {
                     : null}
                 </Text>
               ) : null}
-              {item.package_trainer_name ? (
-                <Text className="text-gray-500 text-xs mt-0.5">
-                  Coach: {item.package_trainer_name}
-                </Text>
-              ) : null}
-              <Text className="text-gray-500 text-xs mt-0.5">
+              <Text className="text-gray-700 text-sm font-semibold mt-1">
+                {item.package_session_quota === 0
+                  ? "Remaining: Unlimited"
+                  : `Remaining: ${Math.max(item.package_session_quota - item.used_session, 0)} sessions`}
+              </Text>
+              <Text className="text-gray-500 text-sm mt-0.5">
+                Used: {item.used_session}
+                {item.package_session_quota === 0
+                  ? " sessions"
+                  : ` / ${item.package_session_quota} sessions`}
+              </Text>
+              <Text className="text-gray-500 text-sm mt-0.5">
                 Active Date: {getActivePeriod(item)}
               </Text>
+              {formatExpiryDate(item.expired_at) ? (
+                <Text className="text-gray-700 text-sm font-semibold mt-1">
+                  {item.purchase_status_id === "4" ? "Expired on" : "Expires"}:{" "}
+                  {formatExpiryDate(item.expired_at)}
+                </Text>
+              ) : null}
+              {/* Add-on CTA for completed / expired packages. */}
+              {shouldOfferRenewal(item) ? (
+                <Pressable
+                  onPress={openAdminWhatsApp}
+                  className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] py-2.5"
+                >
+                  <MessageCircle size={16} color="#0F6B7E" />
+                  <Text className="text-sm font-semibold text-[#0F6B7E]">
+                    Add On / Perpanjang
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         </View>
@@ -1151,6 +1213,11 @@ export default function Home() {
   return (
     <View className="flex-1">
       <BackgroundGlow showText={true} />
+      <TermsModal
+        visible={termsOpen}
+        onView={true}
+        onDecline={() => setTermsOpen(false)}
+      />
       <Modal
         visible={memberQrOpen}
         transparent={true}
@@ -1217,11 +1284,11 @@ export default function Home() {
                 </Pressable>
               </View>
 
-              {activePackagesListLoading ? (
+              {sessionLogCountLoading ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <ActivityIndicator size="small" />
                 </View>
-              ) : activePackagesList.length === 0 ? (
+              ) : popupPackages.length === 0 ? (
                 <View className="min-h-[220px] items-center justify-center">
                   <Text className="text-gray-500">No packages.</Text>
                 </View>
@@ -1233,8 +1300,11 @@ export default function Home() {
                     paddingVertical: 8,
                   }}
                 >
-                  {activePackagesList.map((item) => (
-                    <ActivePackageCard key={item.id} item={item} />
+                  {popupPackages.map((item) => (
+                    <ActivePackageCard
+                      key={`${item.invoice_number}-${item.package_detail_id}`}
+                      item={item}
+                    />
                   ))}
                 </ScrollView>
               )}
@@ -1318,23 +1388,37 @@ export default function Home() {
         }}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: tabBarHeight + 16 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
       >
         <View>
           <View className="px-4">
             <View className="relative z-10">
               <View style={{ height: HERO_H }} />
 
-              {!isTrainer && customerProfileId && (
+              <View className="absolute right-0 bottom-4 flex-row gap-2">
                 <Pressable
-                  onPress={() => setMemberQrOpen(true)}
-                  className="absolute right-0 bottom-4 flex-row items-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] px-4 py-2"
+                  onPress={() => setTermsOpen(true)}
+                  className="flex-row items-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] px-4 py-2"
                 >
-                  <QrCode size={20} color="#0F6B7E" />
+                  <FileText size={20} color="#0F6B7E" />
                   <Text className="text-base text-[#0F6B7E] font-semibold">
-                    My QR
+                    {"S&K"}
                   </Text>
                 </Pressable>
-              )}
+                {!isTrainer && customerProfileId && (
+                  <Pressable
+                    onPress={() => setMemberQrOpen(true)}
+                    className="flex-row items-center gap-2 rounded-xl border border-[#30B8C4] bg-[#E6FAFF] px-4 py-2"
+                  >
+                    <QrCode size={20} color="#0F6B7E" />
+                    <Text className="text-base text-[#0F6B7E] font-semibold">
+                      My QR
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
 
               <View className="absolute -bottom-15 z-50">
                 <View>
@@ -1421,8 +1505,7 @@ export default function Home() {
                           name="active-packages"
                         >
                           <WalkableView>
-                            {activePackagesTotalLoading ||
-                            sessionLogCountLoading ? (
+                            {activePackagesTotalLoading || sessionLogCountLoading ? (
                               <View className="py-8 items-center justify-center">
                                 <ActivityIndicator size="small" />
                               </View>
@@ -1547,16 +1630,11 @@ export default function Home() {
               text="New deals will show up here."
             />
           ) : (
-            <ScrollView
-              horizontal={true}
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              className="overflow-hidden p-5"
-            >
+            <SnapCarousel>
               {promotionsData.map((item) => (
                 <PromotionCard key={item.id} item={item} />
               ))}
-            </ScrollView>
+            </SnapCarousel>
           )}
 
           <View className="flex flex-row justify-between">
@@ -1575,17 +1653,14 @@ export default function Home() {
               text="Check back soon for upcoming sessions."
             />
           ) : (
-            <ScrollView
-              horizontal={true}
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              className="overflow-hidden p-5"
-            >
+            <SnapCarousel>
               {specialClassData.map((item) => (
                 <SpecialClassCard key={item.id} item={item} />
               ))}
-            </ScrollView>
+            </SnapCarousel>
           )}
+
+          <ScheduleImages />
 
           <View className="flex flex-row justify-between">
             <Text className="text-2xl font-bold text-slate-800 mb-4 mx-5">
@@ -1610,16 +1685,11 @@ export default function Home() {
               text="Packages you can buy will appear here."
             />
           ) : (
-            <ScrollView
-              horizontal={true}
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              className="overflow-hidden p-5"
-            >
+            <SnapCarousel>
               {buyPackagesData.map((item) => (
                 <PackageCard key={item.id} item={item} />
               ))}
-            </ScrollView>
+            </SnapCarousel>
           )}
         </View>
       </ScrollView>

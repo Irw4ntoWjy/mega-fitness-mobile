@@ -9,6 +9,7 @@ import {
   buildAnswerJson,
   findProblems,
   fromLegacy,
+  isDeclined,
   isEntry,
   isLegacy,
   toAnswer,
@@ -217,7 +218,7 @@ export default function AssessmentDetail() {
     return q.filled_by === "trainer";
   };
 
-  const showProblems = (codes: string[]) => {
+  const showProblems = (codes: string[], message: string) => {
     setProblems(new Set(codes));
     const first = questions.find((x) => x.question.code === codes[0])!;
     setGroup(first.question_group);
@@ -226,7 +227,7 @@ export default function AssessmentDetail() {
       scroll.current?.scrollTo({ y: Math.max((positions.current[codes[0]] ?? 0) - 16, 0) });
     }, 400);
     showToast({
-      message: `${codes.length} question(s) still need an answer`,
+      message,
       variant: "warning",
       duration: 3500,
     });
@@ -237,11 +238,19 @@ export default function AssessmentDetail() {
     const mandatory = isTrainer ? [] : isBookingForm ? [BOOKING] : [BOOKING, PARQ];
     const invalid = findProblems(questions, answers).filter((code) => {
       const x = questions.find((y) => y.question.code === code)!;
-      return toAnswer(x.question, answers) === undefined
-        ? mandatory.includes(x.question_group) && !isDisabled(x.question)
-        : dirty.current.has(code);
+      const blocking = mandatory.includes(x.question_group) && !isDisabled(x.question);
+      if (toAnswer(x.question, answers) === undefined || isDeclined(x.question, answers))
+        return blocking;
+      return dirty.current.has(code);
     });
-    if (invalid.length) return showProblems(invalid);
+    if (invalid.length) {
+      const declined = invalid.filter((code) =>
+        isDeclined(questions.find((y) => y.question.code === code)!.question, answers),
+      );
+      return declined.length === invalid.length
+        ? showProblems(declined, 'Semua pernyataan Member Acknowledgment harus dijawab "Yes"')
+        : showProblems(invalid, `${invalid.length} pertanyaan wajib belum dijawab`);
+    }
     if (!dirty.current.size) {
       showToast({ message: "No changes to save.", variant: "warning", duration: 2500 });
       return;

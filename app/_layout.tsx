@@ -33,6 +33,10 @@ export default function RootLayout() {
               options={{ headerShown: false }}
             />
             <Stack.Screen
+              name="schedules/list-schedule"
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
               name="packages/[id]/detail"
               options={{ headerShown: false }}
             />

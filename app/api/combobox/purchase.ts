@@ -24,6 +24,39 @@ export async function getPurchaseCombobox(payload?: {
   };
 }
 
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// "2027-01-08 07:00:00" -> "8 Jan 2027"; null when there's no expiry yet
+// (waiting packages get one on activation).
+export function formatExpiryDate(expiredAt?: string | null) {
+  const [y, m, d] = (expiredAt?.split(/[ T]/)[0] ?? "").split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+}
+
+// Packages for the member's package popup: an expired unlimited package
+// (quota 0) is neither usable nor renewable, so it's left out.
+export function visiblePackages<
+  T extends { purchase_status_id: string; package_session_quota: number },
+>(items: T[]) {
+  return items.filter(
+    (p) => !(p.purchase_status_id === "4" && p.package_session_quota === 0),
+  );
+}
+
+// Add-on CTA only for packages that are done: completed (3) or expired (4).
+// Unlimited packages (quota 0) can't take an add-on.
+export function shouldOfferRenewal(item: {
+  purchase_status_id: string;
+  package_session_quota: number;
+}) {
+  if (item.package_session_quota === 0) return false;
+  return item.purchase_status_id === "3" || item.purchase_status_id === "4";
+}
+
 export function getActivePeriod(item: {
   activated_at?: string | null;
   expired_at?: string | null;

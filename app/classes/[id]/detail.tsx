@@ -361,7 +361,7 @@ export default function ClassesDetailScreen() {
       </View>
 
       <ScrollView className="flex-1 mx-6" showsVerticalScrollIndicator={false}>
-        <View className="h-[210px] rounded-[18px] overflow-hidden bg-zinc-300 mt-1">
+        <View className="w-full aspect-square rounded-[18px] overflow-hidden bg-zinc-300 mt-1">
           <Image
             source={{
               uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${String(activity.image)}`,

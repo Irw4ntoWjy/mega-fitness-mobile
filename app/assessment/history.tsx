@@ -14,6 +14,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   View,
@@ -46,36 +47,38 @@ export default function AssessmentHistory() {
     ? String(memberProfileId)
     : auth?.accountDetail?.profile_id;
 
+  const fetchItems = useCallback(async () => {
+    // wait until auth has resolved and the profile id is available
+    if (loadingAuth || !profileId) return;
+    try {
+      const res = await getAssessmentList({
+        limit: -1,
+        profile_id: profileId,
+      });
+      setItems((res.data as any)?.data ?? []);
+    } catch (err) {
+      console.error(err);
+    }
+  }, [loadingAuth, profileId]);
+
   // refetch on every focus so entries saved meanwhile (e.g. by the trainer) show up
   useFocusEffect(
     useCallback(() => {
-      // wait until auth has resolved and the profile id is available
       if (loadingAuth || !profileId) return;
+      setLoading(true);
+      fetchItems().finally(() => setLoading(false));
+    }, [fetchItems, loadingAuth, profileId]),
+  );
 
-      let cancelled = false;
-
-      const fetchData = async () => {
-        try {
-          setLoading(true);
-          const res = await getAssessmentList({
-            limit: -1,
-            profile_id: profileId,
-          });
-          const list = (res.data as any)?.data ?? [];
-          if (!cancelled) setItems(list);
-        } catch (err) {
-          console.error(err);
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
-      };
-
-      fetchData();
-
-      return () => {
-        cancelled = true;
-      };
-    }, [loadingAuth, profileId]),
+  // pull-to-refresh: keeps the list on screen instead of the full-page spinner
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchItems();
+    setRefreshing(false);
+  }, [fetchItems]);
+  const refreshControl = (
+    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
   );
 
   const isWaiting = loadingAuth || !profileId || loading;
@@ -133,15 +136,24 @@ export default function AssessmentHistory() {
           <ActivityIndicator size="large" />
         </View>
       ) : items.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-6">
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+          }}
+          refreshControl={refreshControl}
+        >
           <ClipboardList size={40} color="#9CA3AF" />
           <Text className="mt-3 text-gray-500">No assessment history yet</Text>
-        </View>
+        </ScrollView>
       ) : (
         <ScrollView
           className="flex-1"
           contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
           showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}
         >
           {sortedItems.map((item) => (
             <Pressable

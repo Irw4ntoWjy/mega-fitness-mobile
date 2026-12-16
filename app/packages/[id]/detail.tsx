@@ -1,5 +1,7 @@
 import { getPackageDetail } from "@/app/api/package";
-import { getVariableDetail } from "@/app/api/variable";
+import NoImage from "@/components/NoImage/no-image";
+import { openAdminWhatsApp } from "@/lib/whatsapp";
+import ImageZoomModal from "@/components/ImageZoomModal/image-zoom-modal";
 import { BackgroundGlow } from "@/components/Theme/background";
 import { getInitials } from "@/lib/utils";
 import { Package } from "@/type/package";
@@ -9,7 +11,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Pressable,
   ScrollView,
   Text,
@@ -40,25 +41,13 @@ export const TrainerCard = ({ item }: { item: PersonalTrainer }) => {
 export default function ProductDetail() {
   const [packageData, setPackageData] = useState<Package | null>(null);
   const [loading, setLoading] = useState(true);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [personalTrainers, setPersonalTrainers] = useState<PersonalTrainer[]>(
     [],
   );
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const insets = useSafeAreaInsets();
 
-  const openWhatsApp = async () => {
-    try {
-      const res = await getVariableDetail({ variable: "Whatsapp" });
-      const number = res.data?.value_string;
-      if (!res.success || !number) {
-        console.log("WhatsApp number not found");
-        return;
-      }
-      await Linking.openURL(`https://wa.me/${number}`);
-    } catch (err) {
-      console.log("WhatsApp open error:", err);
-    }
-  };
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -123,18 +112,23 @@ export default function ProductDetail() {
       </View>
 
       <ScrollView className="flex-1 mx-6" showsVerticalScrollIndicator={false}>
-        <View className="h-[210px] rounded-[18px] overflow-hidden bg-black mt-1">
+        <View className="w-full aspect-square rounded-[18px] overflow-hidden bg-[#E6FAFF] mt-1">
           {packageData.package_cover_image ? (
-            <Image
-              source={{
-                uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${packageData.package_cover_image}`,
-                cache: "reload",
-              }}
+            <Pressable
+              onPress={() => setZoomOpen(true)}
               className="w-full h-full"
-              resizeMode="cover"
-            />
+            >
+              <Image
+                source={{
+                  uri: `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${packageData.package_cover_image}`,
+                  cache: "reload",
+                }}
+                className="w-full h-full"
+                resizeMode="cover"
+              />
+            </Pressable>
           ) : (
-            <View className="h-full w-full bg-black" />
+            <NoImage className="w-full h-full" />
           )}
         </View>
 
@@ -185,12 +179,21 @@ export default function ProductDetail() {
         }}
       >
         <Pressable
-          onPress={openWhatsApp}
+          onPress={openAdminWhatsApp}
           className="w-[80%] h-14 rounded-xl items-center justify-center bg-cyan-600"
         >
           <Text className="text-white text-xl font-semibold">Buy Package</Text>
         </Pressable>
       </View>
+
+      <ImageZoomModal
+        uri={
+          zoomOpen && packageData.package_cover_image
+            ? `${process.env.EXPO_PUBLIC_ASSET_BASE_URL}${packageData.package_cover_image}`
+            : null
+        }
+        onClose={() => setZoomOpen(false)}
+      />
     </View>
   );
 }

@@ -1,12 +1,13 @@
 // Bookings.tsx
 import { BackgroundGlow } from "@/components/Theme/background";
+import NoImage from "@/components/NoImage/no-image";
 import { useAuth } from "@/hooks/useAuth";
 import { getInitials } from "@/lib/utils";
 import { PurchaseItemSchema } from "@/type/purchase";
 import { formatDurationFromMinutes } from "@/utils/datetimeFormat";
 import { useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
-import { CheckCircle, Clock, XCircle } from "lucide-react-native";
+import { CalendarX, CheckCircle, Clock, XCircle } from "lucide-react-native";
 import React, { useCallback, useState } from "react";
 import { FlatList, Image, Pressable, Text, View } from "react-native";
 import { getPurchaseList } from "../api/purchase";
@@ -24,16 +25,19 @@ const statusToTab = {
 } as const;
 
 const statusLabels = {
-  "1": "Completed",
-  "2": "Completed",
+  "1": "Waiting",
+  "2": "Active",
   "3": "Completed",
-  "4": "Completed",
+  "4": "Expired",
   "5": "Refunded",
   "0": "Pending",
   "-1": "Rejected",
 } as const;
 
 const tabConfig = {
+  Waiting: { icon: Clock, color: "#D97706" },
+  Active: { icon: CheckCircle, color: "#16A34A" },
+  Expired: { icon: CalendarX, color: "#6B7280" },
   Completed: { icon: CheckCircle, color: "#0891B2" },
   Refunded: { icon: CheckCircle, color: "#16A34A" },
   Pending: { icon: Clock, color: "#EAB308" },
@@ -122,7 +126,7 @@ function TransactionCard({ item }: { item: PurchaseItemSchema }) {
             resizeMode="cover"
           />
         ) : (
-          <View className="h-24 w-24 rounded-xl bg-black" />
+          <NoImage className="h-24 w-24 rounded-xl" />
         )}
 
         <View className="ml-3 flex-1">
@@ -153,32 +157,40 @@ export default function Transactions() {
   const [sessionLogs, setSessionLogs] = useState<any[]>([]);
   const [loadingSessionLogs, setLoadingSessionLogs] = useState(false);
 
+  const fetchPurchases = useCallback(async () => {
+    if (loadingAuth) return;
+
+    const profileId = auth?.accountDetail?.profile_id;
+    if (!profileId) return;
+    if (auth?.accountDetail?.account_role === "Trainer") return;
+
+    try {
+      setLoading(true);
+      const res = await getPurchaseList({
+        customer_profile_id: profileId,
+      });
+      const data = res.data;
+      if (data) setData(data.data ?? []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadingAuth, auth]);
+
   useFocusEffect(
     useCallback(() => {
-      if (loadingAuth) return;
-
-      const profileId = auth?.accountDetail?.profile_id;
-      if (!profileId) return;
-
-      if (auth?.accountDetail?.account_role !== "Trainer") {
-        const fetchData = async () => {
-          try {
-            setLoading(true);
-            const res = await getPurchaseList({
-              customer_profile_id: profileId,
-            });
-            const data = res.data;
-            if (data) setData(data.data ?? []);
-          } catch (err) {
-            console.error(err);
-          } finally {
-            setLoading(false);
-          }
-        };
-        fetchData();
-      }
-    }, [loadingAuth, auth]),
+      fetchPurchases();
+    }, [fetchPurchases]),
   );
+
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPurchases();
+    setRefreshing(false);
+  }, [fetchPurchases]);
 
   useFocusEffect(
     useCallback(() => {
@@ -349,6 +361,8 @@ export default function Transactions() {
           key={tab}
           data={filteredData}
           keyExtractor={(i) => String(i.id)}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 24 }}
           renderItem={({ item }) => <TransactionCard item={item} />}

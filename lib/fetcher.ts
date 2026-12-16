@@ -61,6 +61,46 @@ export async function tryRefreshToken(): Promise<boolean> {
   return result;
 }
 
+let staleCodeCheck: Promise<boolean> | null = null;
+
+// BE swaps account_code (US -> MB) after the first package purchase; requests made with a
+// token carrying the old code then fail with 404/500. Confirm that's the cause, then get a
+// token with the new code (refresh, else sign out so Stack.Protected sends the user to login).
+// Resolves true when the request should be retried.
+function recoverStaleAccountCode(): Promise<boolean> {
+  staleCodeCheck ??= (async () => {
+    const auth = await getAuth();
+    const code = auth?.accessPayload?.account_code;
+    if (!auth?.accessToken || !code) return false;
+
+    // raw fetch, not fetcher: no logging noise, no recursion
+    const check = await fetch(
+      `${process.env.EXPO_PUBLIC_BACKEND_URL}/account/detail/code`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${auth.accessToken}`,
+        },
+        body: JSON.stringify({ account_code: code }),
+      },
+    ).catch(() => null);
+    if (check?.status !== 404) return false; // code still valid: a genuine error
+
+    if (
+      (await tryRefreshToken()) &&
+      (await getAuth())?.accessPayload?.account_code !== code
+    ) {
+      return true;
+    }
+    await clearAuth();
+    return false;
+  })().finally(() => {
+    staleCodeCheck = null;
+  });
+  return staleCodeCheck;
+}
+
 export async function fetcher<T>(
   endpoint: string,
   options?: {
@@ -83,10 +123,12 @@ export async function fetcher<T>(
     }
 
     let authHeader: Record<string, string> = {};
+    let sentToken: string | undefined;
     if (options?.auth) {
       const auth = await getAuth();
-      if (auth?.accessToken) {
-        authHeader.Authorization = `Bearer ${auth.accessToken}`;
+      sentToken = auth?.accessToken;
+      if (sentToken) {
+        authHeader.Authorization = `Bearer ${sentToken}`;
       }
     }
 
@@ -113,6 +155,21 @@ export async function fetcher<T>(
         return fetcher<T>(endpoint, { ...options, _retry: true });
       }
       await clearAuth();
+    }
+
+    if (
+      (response.status === 404 || response.status === 500) &&
+      options?.auth &&
+      !options._retry &&
+      sentToken
+    ) {
+      // token already replaced by a parallel request's recovery: just retry
+      const retry =
+        (await getAuth())?.accessToken !== sentToken ||
+        (await recoverStaleAccountCode());
+      if (retry && (await getAuth())?.accessToken) {
+        return fetcher<T>(endpoint, { ...options, _retry: true });
+      }
     }
 
     if (!response.ok) {

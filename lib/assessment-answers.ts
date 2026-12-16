@@ -162,6 +162,10 @@ export function buildAnswerJson(
   ];
 }
 
+/** acknowledgments only count when the answer is yes */
+export const isDeclined = (q: QuestionSpec, answers: Answers) =>
+  q.section === "Member Acknowledgment" && answers[q.code] === false;
+
 /** codes of the questions that block a save */
 export function findProblems(questions: ApiQuestion[], answers: Answers) {
   return questions
@@ -171,6 +175,7 @@ export function findProblems(questions: ApiQuestion[], answers: Answers) {
       if (!isVisible(q.show_if, answers)) return false;
       const answer = toAnswer(q, answers);
       if (answer === undefined) return q.required;
+      if (isDeclined(q, answers)) return true;
       if (q.must_check_all) return (answer as string[]).length < (q.options?.length ?? 0);
       if (q.scale)
         return typeof answer !== "number" || answer < q.scale.min || answer > q.scale.max;

@@ -47,11 +47,32 @@ export type SessionLogHistoryPagination = z.infer<
   typeof sessionLogHistoryPaginationSchema
 >;
 
+export const purchaseJoinedSchema = z.object({
+  invoice_number: z.string(),
+  package_detail_id: z.string(),
+  package_id: z.string(),
+  package_name: z.string(),
+  product_id: z.string(),
+  product_name: z.string(),
+  product_type_id: z.string(),
+  product_type_name: z.string(),
+  purchase_status_id: z.string(),
+  purchase_status_name: z.string(),
+  package_session_quota: z.number(),
+  package_expiry: z.number(),
+  approved_at: z.string().nullable(),
+  activated_at: z.string().nullable(),
+  expired_at: z.string().nullable(),
+  used_session: z.number(),
+});
+export type PurchaseJoined = z.infer<typeof purchaseJoinedSchema>;
+
 export const sessionLogCountSchema = z.object({
   active_class: z.number(),
   total_class: z.number(),
   active_private: z.number(),
   total_private: z.number(),
+  purchase_joined: z.array(purchaseJoinedSchema).optional(),
 });
 
 export type SessionLogCount = z.infer<typeof sessionLogCountSchema>;

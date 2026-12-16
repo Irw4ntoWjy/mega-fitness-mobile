@@ -1,4 +1,5 @@
 import { BackgroundGlow } from "@/components/Theme/background";
+import NoImage from "@/components/NoImage/no-image";
 import { useToast } from "@/components/Toast/toast-provider";
 import MemberActionList from "@/components/Trainer/member-action-list";
 import { useAuth } from "@/hooks/useAuth";
@@ -116,7 +117,7 @@ function BookingCard({ item, onCancel, showCancel }: any) {
                 resizeMode="cover"
               />
             ) : (
-              <View className="h-24 w-24 rounded-xl bg-black" />
+              <NoImage className="h-24 w-24 rounded-xl" />
             )}
 
             <View className="ml-3 flex-1">
@@ -319,6 +320,14 @@ export default function Bookings() {
     }, [loadingAuth, auth]),
   );
 
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchBookings();
+    setRefreshing(false);
+  };
+
   useFocusEffect(
     useCallback(() => {
       if (auth?.accountDetail?.account_role !== "Trainer") return;
@@ -490,6 +499,8 @@ export default function Bookings() {
             key={tab}
             data={filteredData}
             keyExtractor={(i) => String(i.booking_id)}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 24 }}
             renderItem={({ item }) => (

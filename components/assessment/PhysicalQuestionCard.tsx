@@ -244,7 +244,7 @@ export default function PhysicalQuestionCard({
 
           {error && (
             <Text className="text-red-800 text-sm mt-2">
-              This question is required
+              Pertanyaan ini wajib dijawab
             </Text>
           )}
         </View>
