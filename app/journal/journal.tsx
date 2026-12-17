@@ -9,7 +9,20 @@ import Combobox from "@/components/Combobox/combobox";
 import HeaderNavBar from "@/components/HeaderNavBar/header-nav-bar";
 import ConfirmModal from "@/components/Journal/ConfirmModal";
 import FeedbackModal from "@/components/Journal/FeedbackModal";
+import JournalForm from "@/components/Journal/JournalForm";
+import {
+  createEmptyForm,
+  normalizeForm,
+  validateJournalForm,
+  type JournalFormData,
+} from "@/components/Journal/journalFormConfig";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  answersToForm,
+  formToAnswers,
+  loadJournalQuestions,
+} from "@/lib/journal-answers";
+import type { AnswerEntry } from "@/type/question";
 import { ComboboxItem } from "@/type/combobox";
 import { BackgroundGlow } from "@components/Theme/background";
 import { useFocusEffect } from "@react-navigation/native";
@@ -51,7 +64,10 @@ const Journal = () => {
   const isMembership = membership === "true" || eventType === "Member";
   const isPrivateEvent = eventType === "Private";
   const insets = useSafeAreaInsets();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(sessionLogId));
+  // new-style journal: parts / session type / location / A-B-C form
+  const [formData, setFormData] = useState<JournalFormData>(createEmptyForm);
+  const formSnapshot = useRef(JSON.stringify(createEmptyForm()));
 
   const [activityGroupOptions, setActivityGroupOptions] = useState<
     ComboboxItem[]
@@ -119,8 +135,12 @@ const Journal = () => {
 
   const isForcedReadOnly =
     (!isTrainer && editable === "false") || (isPrivateEvent && !isTrainer);
+  // answer journals are written once (create only), so a saved one is read-only
+  const [formLocked, setFormLocked] = useState(false);
   const isReadOnlyMode =
-    isForcedReadOnly || (currentJournalId != null && !isEditMode);
+    isForcedReadOnly ||
+    formLocked ||
+    (currentJournalId != null && !isEditMode);
 
   const createEmptyGroup = () => ({
     title: "",
@@ -386,11 +406,14 @@ const Journal = () => {
   );
 
   const isDirty = useCallback(() => {
+    if (!activityGroupTitle) {
+      return JSON.stringify(formData) !== formSnapshot.current;
+    }
     if (!hasContent()) {
       return false;
     }
     return JSON.stringify(buildJournalJson()) !== savedSnapshot.current;
-  }, [buildJournalJson, hasContent]);
+  }, [activityGroupTitle, formData, buildJournalJson, hasContent]);
 
   const confirmLeaveIfDirty = useCallback(
     (onLeave: () => void) => {
@@ -431,10 +454,27 @@ const Journal = () => {
     }
 
     if (!activityGroupTitle) {
-      openFeedbackModal(
-        "Pilih activity group dulu",
-        "Tentukan activity group sebelum menyimpan journal.",
-      );
+      const formError = validateJournalForm(formData);
+      if (formError) {
+        openFeedbackModal("Data belum lengkap", formError);
+        return;
+      }
+      try {
+        setSaving(true);
+        const questions = await loadJournalQuestions();
+        const answers = formToAnswers(formData, questions);
+        await persistJournal({ answers }, true);
+      } catch (error) {
+        console.error(error);
+        openFeedbackModal(
+          "Gagal menyimpan journal",
+          error instanceof Error
+            ? error.message
+            : "Terjadi kesalahan saat menyimpan journal.",
+        );
+      } finally {
+        setSaving(false);
+      }
       return;
     }
     const hasIncompleteGroup = setGroups.some(
@@ -456,12 +496,21 @@ const Journal = () => {
       return;
     }
 
-    const journalJson = buildJournalJson();
+    await persistJournal(buildJournalJson());
+  }
+
+  async function persistJournal(
+    journalJson: Record<string, unknown>,
+    createOnly = false,
+  ) {
+    if (!sessionLogId) {
+      return;
+    }
 
     try {
       setSaving(true);
       const res =
-        currentJournalId != null
+        currentJournalId != null && !createOnly
           ? await updateJournal({
               journal_id: currentJournalId,
               session_log_id: sessionLogId,
@@ -481,6 +530,7 @@ const Journal = () => {
       }
 
       savedSnapshot.current = JSON.stringify(journalJson);
+      formSnapshot.current = JSON.stringify(formData);
       openFeedbackModal(
         "Journal tersimpan",
         res.message || "Catatan dan aktivitas sudah disimpan.",
@@ -488,6 +538,9 @@ const Journal = () => {
       );
 
       setIsEditMode(false);
+      if (createOnly) {
+        setFormLocked(true);
+      }
     } catch (error) {
       console.error(error);
       openFeedbackModal(
@@ -640,6 +693,21 @@ const Journal = () => {
         }
 
         const journalJson = journalItem.journal_json;
+
+        const savedAnswers = (journalJson as { answers?: AnswerEntry[] })
+          .answers;
+        if (Array.isArray(savedAnswers) || journalJson.form) {
+          const loadedForm = Array.isArray(savedAnswers)
+            ? answersToForm(savedAnswers, await loadJournalQuestions())
+            : normalizeForm(journalJson.form);
+          setFormData(loadedForm);
+          formSnapshot.current = JSON.stringify(loadedForm);
+          setCurrentJournalId(journalItem.journal_id);
+          setFormLocked(true);
+          setIsEditMode(false);
+          return;
+        }
+
         const loadedGroups =
           journalJson.activities?.map((activity) => ({
             title: activity.activity_name,
@@ -695,7 +763,7 @@ const Journal = () => {
       <HeaderNavBar
         backOnly
         title="Journal"
-        showSave={!isForcedReadOnly && Boolean(activityGroupTitle)}
+        showSave={!isForcedReadOnly && !loading && !formLocked}
         onSave={handleHeaderAction}
         saveLabel={isForcedReadOnly ? "" : isReadOnlyMode ? "Edit" : "Save"}
         onBack={handleBackPress}
@@ -925,7 +993,7 @@ const Journal = () => {
               </Text>
             </View>
           </View>
-        ) : isForcedReadOnly ? (
+        ) : isForcedReadOnly && currentJournalId == null ? (
           <View className="flex-1 items-center justify-center px-6">
             <View className="w-full p-6 items-center gap-4">
               <View className="w-16 h-16 rounded-full bg-cyan-50 items-center justify-center">
@@ -943,34 +1011,15 @@ const Journal = () => {
             </View>
           </View>
         ) : (
-          <View className="flex-1 items-center justify-center px-6">
-            <View className="w-full  p-6 items-center gap-4">
-              <View className="w-16 h-16 rounded-full bg-cyan-50 items-center justify-center">
-                <Frown size={28} color="#0891B2" />
-              </View>
-              <View className="items-center gap-2">
-                <Text className="text-2xl text-gray-900 text-center">
-                  Activity group belum dipilih
-                </Text>
-                <Text className="text-md text-gray-500 text-center">
-                  Pilih activity group terlebih dahulu sebelum bisa mengisi
-                  catatan dan aktivitas.
-                </Text>
-              </View>
-              <Pressable
-                className="px-5 py-3 rounded-full bg-cyan-600"
-                onPress={
-                  isReadOnlyMode
-                    ? undefined
-                    : () => setActivityGroupModalOpen(true)
-                }
-              >
-                <Text className="text-md text-white font-semibold">
-                  Pilih Activity Group
-                </Text>
-              </Pressable>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <View className="p-4 pb-28">
+              <JournalForm
+                data={formData}
+                onChange={(updater) => setFormData(updater)}
+                readOnly={isReadOnlyMode}
+              />
             </View>
-          </View>
+          </ScrollView>
         )}
 
         {activityGroupTitle && !isReadOnlyMode ? (

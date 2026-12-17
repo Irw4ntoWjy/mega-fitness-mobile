@@ -16,6 +16,8 @@ export const journalJsonSchema = z.object({
   activity_group_id: z.string(),
   activity_group_name: z.string(),
   activity_group_duration: z.string().nullable(),
+  /** structured session form (parts, session type, location, A/B/C journal) */
+  form: z.unknown().optional(),
 });
 
 export type JournalJson = z.infer<typeof journalJsonSchema>;
