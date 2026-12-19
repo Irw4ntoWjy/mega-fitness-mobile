@@ -14,9 +14,15 @@ export const toUri = (path: string) =>
 
 // ponytail: dummy data until the UI is approved; swap for
 // getScheduleImageList() (res.data.data) from @/app/api/schedule-image.
-const DUMMY_URI = Image.resolveAssetSource(
-  require("@/assets/png/dummy-class-schedule.jpeg"),
-).uri;
+// react-native-web has no Image.resolveAssetSource; there require() already
+// yields a uri string (or { uri }).
+const dummyAsset = require("@/assets/png/dummy-class-schedule.jpeg");
+const DUMMY_URI: string =
+  typeof Image.resolveAssetSource === "function"
+    ? Image.resolveAssetSource(dummyAsset).uri
+    : typeof dummyAsset === "string"
+      ? dummyAsset
+      : dummyAsset.uri;
 export const DUMMY_SCHEDULE_IMAGES: ScheduleImage[] = [
   "Monday",
   "Selasa • Royal Caribbean Theme",
