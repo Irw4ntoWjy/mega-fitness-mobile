@@ -19,9 +19,7 @@ import {
   Text,
   TextInput,
   View,
-  type StyleProp,
   type TextInputProps,
-  type ViewStyle,
 } from "react-native";
 
 
@@ -29,18 +27,13 @@ import {
 export function Card({
   children,
   className,
-  style,
 }: {
   children: ReactNode;
   className?: string;
-  style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
   return (
-    <View
-      className={cn("mb-3 overflow-hidden rounded-xl border bg-white", className)}
-      style={[{ borderColor: theme.border }, style]}
-    >
+    <View className={cn("mb-3 overflow-hidden rounded-xl border bg-white", theme.border, className)}>
       {children}
     </View>
   );
@@ -53,12 +46,8 @@ export function Checkbox({ checked, round }: { checked: boolean; round?: boolean
       className={cn(
         "h-5 w-5 items-center justify-center border",
         round ? "rounded-full" : "rounded-[5px]",
-        !checked && "bg-white",
+        checked ? theme.primary : ["bg-white", theme.border],
       )}
-      style={{
-        borderColor: checked ? theme.primary : theme.border,
-        ...(checked ? { backgroundColor: theme.primary } : null),
-      }}
     >
       {checked ? <Check size={13} color="#fff" strokeWidth={3} /> : null}
     </View>
@@ -163,14 +152,12 @@ export function TableRow({
 }: {
   children: ReactNode;
   head?: boolean;
+  /** bg-* class */
   background?: string;
 }) {
   const theme = useTheme();
   return (
-    <View
-      className="flex-row border-b"
-      style={{ borderColor: theme.border, backgroundColor: head ? theme.headBg : background }}
-    >
+    <View className={cn("flex-row border-b", theme.border, head ? theme.headBg : background)}>
       {children}
     </View>
   );
@@ -189,12 +176,9 @@ export function TableCell({
 }) {
   const theme = useTheme();
   return (
-    <View className={cn("flex-1 justify-center p-2", className)} style={{ borderColor: theme.border }}>
+    <View className={cn("flex-1 justify-center p-2", theme.border, className)}>
       {text ? (
-        <Text
-          className={cn("text-xs", head ? "font-semibold" : "font-medium")}
-          style={{ color: head ? theme.headText : theme.text }}
-        >
+        <Text className={cn("text-xs", head ? "font-semibold" : "font-medium", head ? theme.headText : theme.text)}>
           {text}
         </Text>
       ) : null}
@@ -203,10 +187,11 @@ export function TableCell({
   );
 }
 
-const TONES: Record<string, { border: string; fill: string; color: string; Icon: LucideIcon }> = {
-  green: { border: "#1E9E4A", fill: "#F1FAF4", color: "#14713A", Icon: CircleCheck },
-  red: { border: "#C1272D", fill: "#FDF2F2", color: "#A11D23", Icon: OctagonAlert },
-  orange: { border: "#F9B233", fill: "#FFF9EC", color: "#8A5A00", Icon: TriangleAlert },
+// box/title are class names; border stays hex for the icon color
+const TONES: Record<string, { border: string; box: string; title: string; Icon: LucideIcon }> = {
+  green: { border: "#1E9E4A", box: "border-[#1E9E4A] bg-[#F1FAF4]", title: "text-[#14713A]", Icon: CircleCheck },
+  red: { border: "#C1272D", box: "border-[#C1272D] bg-[#FDF2F2]", title: "text-[#A11D23]", Icon: OctagonAlert },
+  orange: { border: "#F9B233", box: "border-[#F9B233] bg-[#FFF9EC]", title: "text-[#8A5A00]", Icon: TriangleAlert },
 };
 
 export function BlockView({ block }: { block: Block }) {
@@ -214,7 +199,7 @@ export function BlockView({ block }: { block: Block }) {
   if (block.kind === "title")
     return (
       <View className="mb-3 mt-1">
-        <Text className="text-center text-lg font-extrabold" style={{ color: theme.heading }}>
+        <Text className={cn("text-center text-lg font-extrabold", theme.heading)}>
           {block.text}
         </Text>
         {block.sub ? <Text className="mt-1 text-center text-xs text-slate-500">{block.sub}</Text> : null}
@@ -222,20 +207,20 @@ export function BlockView({ block }: { block: Block }) {
     );
   if (block.kind === "banner")
     return (
-      <View className="mb-3 mt-4 rounded-lg px-4 py-3" style={{ backgroundColor: theme.primary }}>
+      <View className={cn("mb-3 mt-4 rounded-lg px-4 py-3", theme.primary)}>
         <Text className="text-center text-sm font-bold text-white">{block.text}</Text>
       </View>
     );
   if (block.kind === "heading")
     return theme.headingBand ? (
-      <View className="mb-3 mt-4 rounded-md px-3 py-3" style={{ backgroundColor: theme.headingBand }}>
-        <Text className="text-center text-base font-bold" style={{ color: theme.heading }}>
+      <View className={cn("mb-3 mt-4 rounded-md px-3 py-3", theme.headingBand)}>
+        <Text className={cn("text-center text-base font-bold", theme.heading)}>
           {block.text}
         </Text>
       </View>
     ) : (
-      <View className="mb-2 mt-4 border-b-2 pb-2" style={{ borderColor: theme.headingRule }}>
-        <Text className="text-base font-bold" style={{ color: theme.heading }}>
+      <View className={cn("mb-2 mt-4 border-b-2 pb-2", theme.headingRule)}>
+        <Text className={cn("text-base font-bold", theme.heading)}>
           {block.text}
         </Text>
       </View>
@@ -243,12 +228,12 @@ export function BlockView({ block }: { block: Block }) {
   if (block.kind === "paragraph")
     return <Text className="mb-3 text-xs leading-5 text-slate-500">{block.text}</Text>;
 
-  const { border, fill, color, Icon } = TONES[block.tone ?? "orange"];
+  const { border, box, title, Icon } = TONES[block.tone ?? "orange"];
   return (
-    <View className="mb-3 flex-row rounded-2xl p-3" style={{ borderWidth: 3, borderColor: border, backgroundColor: fill }}>
+    <View className={cn("mb-3 flex-row rounded-2xl border-[3px] p-3", box)}>
       <Icon size={20} color={border} />
       <View className="ml-2 flex-1">
-        <Text className="text-xs font-bold leading-5" style={{ color }}>
+        <Text className={cn("text-xs font-bold leading-5", title)}>
           {block.title}
         </Text>
         {block.items?.map((item) => (

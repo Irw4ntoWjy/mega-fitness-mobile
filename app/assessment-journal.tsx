@@ -234,8 +234,8 @@ const toHM = (time: string) => time?.slice(0, 5) ?? "";
 type SessionType = "Class" | "Private";
 
 const TYPE_FILTERS: { key: SessionType; color: string }[] = [
-  { key: "Class", color: "#DAA770" },
-  { key: "Private", color: ACCENT },
+  { key: "Class", color: "border-[#DAA770] bg-[#DAA770]" },
+  { key: "Private", color: "border-[#0891B2] bg-[#0891B2]" },
 ];
 
 function TypeCheckbox({
@@ -261,11 +261,9 @@ function TypeCheckbox({
       className="mr-5 flex-row items-center"
     >
       <View
-        className="w-5 h-5 rounded-md items-center justify-center border-2"
-        style={{
-          borderColor: checked ? color : "#9CA3AF",
-          backgroundColor: checked ? color : "#FFFFFF",
-        }}
+        className={`w-5 h-5 rounded-md items-center justify-center border-2 ${
+          checked ? color : "border-[#9CA3AF] bg-white"
+        }`}
       >
         {checked ? <Check size={14} color="#FFFFFF" strokeWidth={3} /> : null}
       </View>
@@ -503,8 +501,9 @@ function JournalPackageCard({
           {group.package_name || group.product_name}
         </Text>
         <View
-          className="mt-1 rounded-full px-2 py-0.5"
-          style={{ backgroundColor: isPrivate ? ACCENT : "#DAA770" }}
+          className={`mt-1 rounded-full px-2 py-0.5 ${
+            isPrivate ? "bg-[#0891B2]" : "bg-[#DAA770]"
+          }`}
         >
           <Text className="text-[10px] font-semibold text-white">
             {group.product_type_name}

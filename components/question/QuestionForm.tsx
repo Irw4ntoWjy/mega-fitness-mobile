@@ -167,8 +167,7 @@ export default function QuestionForm({
 
   const label = (q: QuestionSpec, strong?: boolean) => (
     <Text
-      className={cn("text-sm", strong && "font-bold")}
-      style={{ color: problems.has(q.code) ? "#dc2626" : theme.text }}
+      className={cn("text-sm", strong && "font-bold", problems.has(q.code) ? "text-[#dc2626]" : theme.text)}
     >
       {q.title ?? q.label.en}
       {q.max_length ? ` (max ${q.max_length} chars)` : null}
@@ -188,7 +187,7 @@ export default function QuestionForm({
   // question on the left, Yes and No columns on the right
   const yesNoRow = (q: QuestionSpec) =>
     q.type === "multi_choice" ? (
-      <View key={q.code} {...track(q)} className="border-b p-3" style={{ borderColor: theme.border }}>
+      <View key={q.code} {...track(q)} className={cn("border-b p-3", theme.border)}>
         {label(q)}
         {control(q)}
       </View>
@@ -196,8 +195,7 @@ export default function QuestionForm({
       <View
         key={q.code}
         {...track(q)}
-        className={cn("border-b", problems.has(q.code) && "bg-red-50")}
-        style={{ borderColor: theme.border }}
+        className={cn("border-b", theme.border, problems.has(q.code) && "bg-red-50")}
       >
         <View className="flex-row">
           <View className="flex-1 p-3">
@@ -205,7 +203,7 @@ export default function QuestionForm({
             {q.skip_note ? <Text className="mt-1 text-xs text-slate-500">{q.skip_note}</Text> : null}
           </View>
           {YES_NO.map((o) => (
-            <View key={o.label} className="w-12 items-center border-l pt-2" style={{ borderColor: theme.border }}>
+            <View key={o.label} className={cn("w-12 items-center border-l pt-2", theme.border)}>
               {yesNo(q, o.value)}
             </View>
           ))}
@@ -217,22 +215,15 @@ export default function QuestionForm({
     );
 
   const yesNoTable = (rows: QuestionSpec[]) => (
-    <Card
-      style={
-        theme.divider && rows[0].layout !== "yes_no_table"
-          ? { borderBottomWidth: 5, borderBottomColor: theme.divider }
-          : undefined
-      }
-    >
+    <Card className={rows[0].layout !== "yes_no_table" ? theme.divider : undefined}>
       <TableRow head>
         <TableCell head text="Question" className="px-3" />
         {YES_NO.map((o) => (
           <View
             key={o.label}
-            className="w-12 items-center justify-center border-l"
-            style={{ borderColor: theme.border }}
+            className={cn("w-12 items-center justify-center border-l", theme.border)}
           >
-            <Text className="text-xs font-bold" style={{ color: theme.headText }}>
+            <Text className={cn("text-xs font-bold", theme.headText)}>
               {o.label}
             </Text>
           </View>
@@ -292,9 +283,9 @@ export default function QuestionForm({
       theme.labelBg && (q.type === "signature" || (q.type === "text" && q.ui !== "text_input"));
     const scale = q.layout === "scale_row";
     return (
-      <Card style={background ? { backgroundColor: background } : undefined}>
+      <Card className={background}>
         {strip ? (
-          <View className="border-b px-3 py-2" style={{ backgroundColor: theme.labelBg, borderColor: theme.border }}>
+          <View className={cn("border-b px-3 py-2", theme.labelBg, theme.border)}>
             {label(q, true)}
           </View>
         ) : null}

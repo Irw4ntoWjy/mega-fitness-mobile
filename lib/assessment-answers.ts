@@ -101,6 +101,7 @@ export function fromLegacy(json: any[], questions: ApiQuestion[]): AnswerEntry[]
     for (const item of section?.data ?? []) old.set(item.key?.en, item.value);
 
   return questions.flatMap(({ question_id, question: q }) => {
+    if (!q?.label) return [];
     const v = old.get(q.label.en);
     if (!v) return [];
     const optionValue = (text: string) =>
@@ -176,6 +177,9 @@ export function findProblems(questions: ApiQuestion[], answers: Answers) {
       const answer = toAnswer(q, answers);
       if (answer === undefined) return q.required;
       if (isDeclined(q, answers)) return true;
+      // on a required question, "Yes" opens a follow-up box (e.g. "Please list") that must be filled
+      if (q.type === "boolean_text" && q.required && answers[q.code] === true)
+        return !String(answers[`${q.code}.text`] ?? "").trim();
       if (q.must_check_all) return (answer as string[]).length < (q.options?.length ?? 0);
       if (q.scale)
         return typeof answer !== "number" || answer < q.scale.min || answer > q.scale.max;

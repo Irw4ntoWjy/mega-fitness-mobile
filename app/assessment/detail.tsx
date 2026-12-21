@@ -48,8 +48,8 @@ const PARQ = "ASSESSMENT_PARQ";
 const GROUPS: { id: string; label: string; Icon: LucideIcon }[] = [
   { id: PARQ, label: "1. PARQ", Icon: HeartPulse },
   { id: "ASSESSMENT_LIFESTYLE", label: "2. Lifestyle & Health History", Icon: Salad },
-  { id: "ASSESSMENT_STATIC_POSTURE_CLINICAL_FOOT", label: "3. Posture & Foot", Icon: Footprints },
-  { id: "ASSESSMENT_CORE_FUNCTION_BALANCE", label: "4. Core & Balance", Icon: Activity },
+  { id: "ASSESSMENT_STATIC_POSTURE_CLINICAL_FOOT", label: "3. Static Posture & Clinical Foot", Icon: Footprints },
+  { id: "ASSESSMENT_CORE_FUNCTION_BALANCE", label: "4. Core Function & Balance Ability", Icon: Activity },
   { id: "ASSESSMENT_BODY_COMPOSITION", label: "5. Body Composition", Icon: Ruler },
   { id: "ASSESSMENT_MOVEMENT_TEST", label: "6. Movement Test", Icon: Move },
   { id: "ASSESSMENT_FITNESS_TEST", label: "7. Fitness Test", Icon: Timer },
@@ -213,8 +213,12 @@ export default function AssessmentDetail() {
 
   const isDisabled = (q: QuestionSpec) => {
     if (!editing) return true;
-    // the member's own lifestyle answers are not the trainer's to change
-    if (isTrainer) return q.code.startsWith("life.") && !q.code.startsWith("life.adm.");
+    // the member's own booking and lifestyle answers are not the trainer's to change
+    if (isTrainer)
+      return (
+        q.code.startsWith("booking.") ||
+        (q.code.startsWith("life.") && !q.code.startsWith("life.adm."))
+      );
     return q.filled_by === "trainer";
   };
 
@@ -235,13 +239,18 @@ export default function AssessmentDetail() {
 
   const save = async () => {
     if (!profileId || saving) return;
-    const mandatory = isTrainer ? [] : isBookingForm ? [BOOKING] : [BOOKING, PARQ];
+    // Booking is always required; every other section is optional, but once one is
+    // started (anything in it answered during this edit) all its required questions must be filled
+    const mandatory = isTrainer ? [] : [BOOKING];
+    const started = new Set(
+      questions
+        .filter((x) => dirty.current.has(x.question.code) && toAnswer(x.question, answers) !== undefined)
+        .map((x) => x.question_group),
+    );
     const invalid = findProblems(questions, answers).filter((code) => {
       const x = questions.find((y) => y.question.code === code)!;
-      const blocking = mandatory.includes(x.question_group) && !isDisabled(x.question);
-      if (toAnswer(x.question, answers) === undefined || isDeclined(x.question, answers))
-        return blocking;
-      return dirty.current.has(code);
+      const group = x.question_group;
+      return (mandatory.includes(group) || started.has(group)) && !isDisabled(x.question);
     });
     if (invalid.length) {
       const declined = invalid.filter((code) =>
@@ -305,7 +314,8 @@ export default function AssessmentDetail() {
     !editing && isLegacy(selected?.answer_json) && !selected?.answer_json.some(isEntry);
 
   return (
-    <View className="flex-1 bg-slate-50" style={{ paddingBottom: keyboardHeight }}>
+    // keyboardHeight is a runtime number, so this view is styled with style only
+    <View style={{ flex: 1, backgroundColor: "#f8fafc", paddingBottom: keyboardHeight }}>
       <View className="border-b border-slate-200 bg-white pb-3 pt-14">
         <View className="h-12 flex-row items-center px-3">
           <Pressable
@@ -350,14 +360,18 @@ export default function AssessmentDetail() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   className={cn(
-                    "flex-row items-center rounded-lg border px-3 py-2",
+                    // shrink-0: inside the sideways scroll, tabs and labels must never be squeezed
+                    "shrink-0 flex-row items-center rounded-lg border px-3 py-2",
                     active ? "border-[#0E8BAA] bg-[#0E8BAA]" : "border-slate-200 bg-white",
                   )}
                 >
                   <Icon size={15} color={active ? "#fff" : "#475569"} />
                   <Text
+                    // Samsung's font draws semibold wider than measured, so the last word
+                    // wrapped onto a hidden second line; keep the label on one line
+                    numberOfLines={1}
                     className={cn(
-                      "ml-1.5 text-xs font-semibold",
+                      "ml-1.5 shrink-0 text-xs font-semibold",
                       active ? "text-white" : "text-slate-600",
                     )}
                   >
@@ -392,7 +406,7 @@ export default function AssessmentDetail() {
           {legacyView ? (
             <LegacyAnswers sections={selected!.answer_json} />
           ) : shown.length === 0 ? (
-            <Text className="text-slate-500">No questions for this group yet.</Text>
+            <Text className="text-slate-500">No questions for this assessment yet.</Text>
           ) : (
             <QuestionForm
               key={group}

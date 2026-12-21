@@ -18,13 +18,10 @@ import {
   type TableRow,
 } from "./journalFormConfig";
 
-// palette taken from the Formulir Sesi MFC docx files
-const NAVY = "#2C3E50"; // section / table header fill
-const INK = "#1A2530"; // title bar, battery header, body text
-const MIST = "#F0F4F8"; // label cells
-const SKY = "#E3F2FD"; // highlight fill (total score, selected)
-const BLUE = "#0D47A1"; // section headings, highlight text
-const LINE = "#CBD5E1";
+// palette taken from the Formulir Sesi MFC docx files, used as className only:
+// navy #2C3E50 (headers), ink #1A2530 (text), mist #F0F4F8 (label cells),
+// sky #E3F2FD (highlight fill), blue #0D47A1 (headings), line #CBD5E1 (borders)
+const NAVY = "#2C3E50"; // icon color
 
 type Props = {
   data: JournalFormData;
@@ -40,10 +37,9 @@ const Card = ({
   children: React.ReactNode;
 }) => (
   <View
-    className="w-full bg-white rounded-xl overflow-hidden"
-    style={{ borderWidth: 1, borderColor: LINE }}
+    className="w-full bg-white rounded-xl overflow-hidden border border-[#CBD5E1]"
   >
-    <View style={{ backgroundColor: NAVY }} className="px-4 py-3">
+    <View className="px-4 py-3 bg-[#2C3E50]">
       <Text className="text-base font-bold text-white">{title}</Text>
     </View>
     <View className="p-4 gap-4">{children}</View>
@@ -51,11 +47,8 @@ const Card = ({
 );
 
 const Label = ({ children }: { children: React.ReactNode }) => (
-  <View
-    style={{ backgroundColor: MIST }}
-    className="self-start rounded-md px-2 py-1"
-  >
-    <Text style={{ color: INK }} className="text-sm font-semibold">
+  <View className="self-start rounded-md px-2 py-1 bg-[#F0F4F8]">
+    <Text className="text-sm font-semibold text-[#1A2530]">
       {children}
     </Text>
   </View>
@@ -77,34 +70,26 @@ const Chip = ({
   <Pressable
     onPress={onPress}
     disabled={disabled}
-    style={{
-      backgroundColor: selected ? NAVY : "#FFFFFF",
-      borderColor: selected ? NAVY : LINE,
-      borderWidth: 1,
-    }}
-    className="flex-row items-center gap-2 px-3 py-2 rounded-lg"
+    className={`flex-row items-center gap-2 px-3 py-2 rounded-lg border ${
+      selected
+        ? "bg-[#2C3E50] border-[#2C3E50]"
+        : "bg-white border-[#CBD5E1]"
+    }`}
   >
     <View
-      style={{
-        borderColor: selected ? "#FFFFFF" : NAVY,
-        borderWidth: 1.5,
-        backgroundColor: selected ? "#FFFFFF" : "transparent",
-        borderRadius: checkbox ? 3 : 9,
-      }}
-      className="w-[18px] h-[18px] items-center justify-center"
+      className={`w-[18px] h-[18px] items-center justify-center border-[1.5px] ${
+        selected ? "bg-white border-white" : "bg-transparent border-[#2C3E50]"
+      } ${checkbox ? "rounded-[3px]" : "rounded-[9px]"}`}
     >
       {selected ? (
         checkbox ? (
           <Check size={12} color={NAVY} />
         ) : (
-          <View
-            style={{ backgroundColor: NAVY }}
-            className="w-2 h-2 rounded-full"
-          />
+          <View className="w-2 h-2 rounded-full bg-[#2C3E50]" />
         )
       ) : null}
     </View>
-    <Text style={{ color: selected ? "#FFFFFF" : INK }}>{label}</Text>
+    <Text className={selected ? "text-white" : "text-[#1A2530]"}>{label}</Text>
   </Pressable>
 );
 
@@ -124,8 +109,7 @@ const Input = ({
   placeholder?: string;
 }) => (
   <TextInput
-    style={{ borderColor: LINE, borderWidth: 1, color: INK }}
-    className={`bg-white rounded-lg px-3 py-2 text-base ${
+    className={`bg-white rounded-lg px-3 py-2 text-base border border-[#CBD5E1] text-[#1A2530] ${
       multiline ? "min-h-[80px]" : ""
     }`}
     value={value}
@@ -202,19 +186,15 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
 
     return (
       <View key={field.key} className="gap-2">
-        <Text style={{ color: BLUE }} className="text-base font-bold">
+        <Text className="text-base font-bold text-[#0D47A1]">
           {field.label}
         </Text>
         {rows.map((row, rowIndex) => (
           <View
             key={`${field.key}-${rowIndex}`}
-            style={{ borderColor: LINE, borderWidth: 1 }}
-            className="rounded-lg overflow-hidden"
+            className="rounded-lg overflow-hidden border border-[#CBD5E1]"
           >
-            <View
-              style={{ backgroundColor: NAVY }}
-              className="flex-row items-center gap-2 px-3 py-2"
-            >
+            <View className="flex-row items-center gap-2 px-3 py-2 bg-[#2C3E50]">
               <Text className="text-white font-bold">{rowIndex + 1}</Text>
               <Text className="flex-1 text-white font-semibold">
                 {titleColumn.label}
@@ -233,7 +213,7 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
                 </Pressable>
               ) : null}
             </View>
-            <View style={{ backgroundColor: MIST }} className="p-3 gap-2">
+            <View className="p-3 gap-2 bg-[#F0F4F8]">
             <Input
               value={row[titleColumn.key] ?? ""}
               readOnly={readOnly}
@@ -285,11 +265,10 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
             onPress={() =>
               setRows(field.key, [...rows, emptyRow(field.columns)])
             }
-            style={{ borderColor: NAVY, borderWidth: 1 }}
-            className="p-3 flex-row justify-center gap-2 bg-white items-center rounded-lg"
+            className="p-3 flex-row justify-center gap-2 bg-white items-center rounded-lg border border-[#2C3E50]"
           >
             <Plus size={18} color={NAVY} />
-            <Text style={{ color: NAVY }} className="font-semibold">
+            <Text className="font-semibold text-[#2C3E50]">
               Tambah baris
             </Text>
           </Pressable>
@@ -378,25 +357,26 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
                 key={score}
                 disabled={readOnly}
                 onPress={() => toggleChoice(pillar.key, score)}
-                style={{
-                  backgroundColor: selected ? SKY : "#FFFFFF",
-                  borderColor: selected ? BLUE : LINE,
-                  borderWidth: 1,
-                }}
-                className="flex-row items-center gap-3 rounded-lg px-3 py-2"
+                className={`flex-row items-center gap-3 rounded-lg px-3 py-2 border ${
+                  selected
+                    ? "bg-[#E3F2FD] border-[#0D47A1]"
+                    : "bg-white border-[#CBD5E1]"
+                }`}
               >
                 <View
-                  style={{ backgroundColor: selected ? BLUE : MIST }}
-                  className="w-7 h-7 rounded-md items-center justify-center"
+                  className={`w-7 h-7 rounded-md items-center justify-center ${
+                    selected ? "bg-[#0D47A1]" : "bg-[#F0F4F8]"
+                  }`}
                 >
                   <Text
-                    style={{ color: selected ? "#FFFFFF" : INK }}
-                    className="font-bold"
+                    className={`font-bold ${
+                      selected ? "text-white" : "text-[#1A2530]"
+                    }`}
                   >
                     {score}
                   </Text>
                 </View>
-                <Text style={{ color: INK }} className="flex-1">
+                <Text className="flex-1 text-[#1A2530]">
                   {description}
                 </Text>
               </Pressable>
@@ -405,13 +385,12 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
         </View>
       ))}
       <View
-        style={{ backgroundColor: SKY, borderColor: BLUE, borderWidth: 1 }}
-        className="flex-row justify-between items-center rounded-lg p-3"
+        className="flex-row justify-between items-center rounded-lg p-3 bg-[#E3F2FD] border border-[#0D47A1]"
       >
-        <Text style={{ color: BLUE }} className="text-base font-bold">
+        <Text className="text-base font-bold text-[#0D47A1]">
           TOTAL SKOR
         </Text>
-        <Text style={{ color: BLUE }} className="text-xl font-bold">
+        <Text className="text-xl font-bold text-[#0D47A1]">
           {batteryTotal(data.values)} / 12
         </Text>
       </View>
@@ -488,10 +467,7 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
 
       {data.kind ? (
         <>
-          <View
-            style={{ backgroundColor: INK }}
-            className="rounded-xl px-4 py-4"
-          >
+          <View className="rounded-xl px-4 py-4 bg-[#1A2530]">
             <Text className="text-xl font-bold text-white">
               {JOURNAL_KINDS.find((kind) => kind.key === data.kind)?.title.toUpperCase()}
             </Text>
