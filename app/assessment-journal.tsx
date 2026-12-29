@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 type TabKey = "assessment" | "journal";
 
 const TABS: { key: TabKey; label: string; Icon: LucideIcon }[] = [
-  { key: "assessment", label: "Assessment", Icon: ClipboardList },
+  { key: "assessment", label: "MAC", Icon: ClipboardList },
   { key: "journal", label: "Journal", Icon: NotebookPen },
 ];
 
@@ -56,8 +56,8 @@ export default function AssessmentJournalScreen() {
         >
           <ChevronLeft size={22} color="#000" />
         </Pressable>
-        <Text className="ml-2 text-xl font-bold text-black">
-          Assessment & Journal
+        <Text className="ml-2 flex-1 text-xl font-bold text-black">
+          Mega Assessment Center (MAC) & Journal
         </Text>
       </View>
 
@@ -173,7 +173,7 @@ function AssessmentTab() {
   return (
     <View className="flex-1">
       {items.length === 0 ? (
-        <EmptyState Icon={ClipboardList} text="No assessment history yet" />
+        <EmptyState Icon={ClipboardList} text="No Mega Assessment Center (MAC) history yet" />
       ) : (
         <ScrollView
           className="flex-1"
@@ -196,7 +196,7 @@ function AssessmentTab() {
               </View>
               <View className="ml-3 flex-1">
                 <Text className="text-base font-semibold text-black">
-                  Assessment
+                  MAC
                 </Text>
                 <Text className="text-sm text-gray-500">
                   {formatDate(item.created_at)}
@@ -212,7 +212,7 @@ function AssessmentTab() {
         onPress={() =>
           router.push({ pathname: "/assessment/detail", params: { edit: "1" } })
         }
-        accessibilityLabel="New assessment"
+        accessibilityLabel="New MAC"
         style={{ position: "absolute", right: 20, bottom: insets.bottom + 20 }}
       >
         <View className="w-16 h-16 rounded-full items-center justify-center shadow-lg bg-[#0891B2]">

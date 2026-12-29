@@ -107,8 +107,8 @@ export default function AssessmentHistory() {
         >
           <ChevronLeft size={22} color="#000" />
         </Pressable>
-        <Text className="ml-2 text-xl font-bold text-black">
-          Assessment History
+        <Text className="ml-2 flex-1 text-xl font-bold text-black">
+          Mega Assessment Center (MAC) History
         </Text>
       </View>
 
@@ -146,7 +146,7 @@ export default function AssessmentHistory() {
           refreshControl={refreshControl}
         >
           <ClipboardList size={40} color="#9CA3AF" />
-          <Text className="mt-3 text-gray-500">No assessment history yet</Text>
+          <Text className="mt-3 text-gray-500">No Mega Assessment Center (MAC) history yet</Text>
         </ScrollView>
       ) : (
         <ScrollView

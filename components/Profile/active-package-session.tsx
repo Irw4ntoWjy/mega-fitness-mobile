@@ -45,7 +45,7 @@ export function ActivePackagesSessionsCard({
             (() => router.push("/assessment-journal"))
           }
           accessibilityRole="button"
-          accessibilityLabel="Assessment & Journal"
+          accessibilityLabel="Mega Assessment Center (MAC) & Journal"
           className="flex-1 bg-white rounded-3xl border border-[#F1E6F4] mr-4 shadow-sm items-center justify-center px-2 py-4 active:opacity-70"
         >
           <View className="flex-row items-center justify-center">
@@ -57,7 +57,7 @@ export function ActivePackagesSessionsCard({
             </View>
           </View>
           <Text className="mt-3 text-gray-800 text-base text-center font-medium">
-            Assessment
+            MAC
           </Text>
           <Text className="text-gray-800 text-base text-center font-medium">
             & Journal

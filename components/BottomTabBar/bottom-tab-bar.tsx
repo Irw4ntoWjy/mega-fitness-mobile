@@ -66,7 +66,7 @@ const BottomTabBar = ({
 
     if (isTrainer) {
       if (routeName === "transaction") return "Journal";
-      if (routeName === "bookings") return "Assessment";
+      if (routeName === "bookings") return "MAC";
     }
 
     return routeName.charAt(0).toUpperCase() + routeName.slice(1);

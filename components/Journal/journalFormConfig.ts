@@ -8,18 +8,7 @@
 
 export type JournalKind = "COACH" | "PHYSIOTHERAPY" | "PILATES";
 
-export const JOURNAL_PARTS = [
-  "Check out",
-  "Journal",
-  "ParQ",
-  "Lifestyle & Health",
-  "Posture & Foot",
-  "Core & Balance",
-  "Body Composition",
-  "Movement Test",
-  "Fitness Test",
-  "Body Building",
-] as const;
+export const JOURNAL_PARTS = ["Check out", "Journal"] as const;
 
 /** cannot be unchecked */
 export const REQUIRED_PARTS: string[] = ["Check out", "Journal"];

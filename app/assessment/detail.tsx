@@ -296,7 +296,7 @@ export default function AssessmentDetail() {
       setAttempt((n) => n + 1);
     } catch (err) {
       console.error(err);
-      showToast({ message: "Failed to save assessment.", variant: "error", duration: 2500 });
+      showToast({ message: "Failed to save Mega Assessment Center (MAC).", variant: "error", duration: 2500 });
     } finally {
       setSaving(false);
     }
@@ -325,7 +325,7 @@ export default function AssessmentDetail() {
           >
             <ChevronLeft size={22} color="#0f172a" />
           </Pressable>
-          <Text className="ml-1 flex-1 text-lg font-bold text-slate-900">Assessment</Text>
+          <Text className="ml-1 flex-1 text-lg font-bold text-slate-900">Mega Assessment Center (MAC)</Text>
           {status === "ready" ? (
             <Pressable
               onPress={editing ? save : startEditing}
@@ -388,7 +388,7 @@ export default function AssessmentDetail() {
         <ActivityIndicator className="mt-10" size="large" color="#0E8BAA" />
       ) : status === "error" ? (
         <View className="items-center px-6 pt-10">
-          <Text className="text-center text-slate-500">Couldn&apos;t load the assessment.</Text>
+          <Text className="text-center text-slate-500">Couldn&apos;t load the Mega Assessment Center (MAC).</Text>
           <Pressable
             onPress={() => setAttempt((n) => n + 1)}
             className="mt-4 rounded-xl bg-[#0E8BAA] px-5 py-3"
@@ -406,7 +406,7 @@ export default function AssessmentDetail() {
           {legacyView ? (
             <LegacyAnswers sections={selected!.answer_json} />
           ) : shown.length === 0 ? (
-            <Text className="text-slate-500">No questions for this assessment yet.</Text>
+            <Text className="text-slate-500">No questions for this Mega Assessment Center (MAC) yet.</Text>
           ) : (
             <QuestionForm
               key={group}

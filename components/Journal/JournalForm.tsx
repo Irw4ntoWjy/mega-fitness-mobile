@@ -426,7 +426,7 @@ const JournalForm = ({ data, onChange, readOnly }: Props) => {
           {SESSION_TYPES.map((option) => (
             <Chip
               key={option}
-              label={option}
+              label={option.replace("Assessment", "MAC")}
               selected={data.session_type === option}
               disabled={readOnly}
               onPress={() =>

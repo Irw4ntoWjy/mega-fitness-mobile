@@ -370,7 +370,7 @@ export default function Bookings() {
           params: { booking: "1" },
         });
         showToast({
-          message: "Please complete the assessment before booking",
+          message: "Please complete the Mega Assessment Center (MAC) before booking",
           variant: "error",
           duration: 2500,
         });
@@ -381,7 +381,7 @@ export default function Bookings() {
     } catch (err) {
       console.error(err);
       showToast({
-        message: "Failed to check assessment",
+        message: "Failed to check Mega Assessment Center (MAC)",
         variant: "error",
         duration: 2500,
       });
@@ -435,8 +435,8 @@ export default function Bookings() {
   if (auth?.accountDetail?.account_role === "Trainer") {
     return (
       <MemberActionList
-        title="ASSESSMENT"
-        subtitle="Pilih member yang pernah kamu ajar untuk membuka assessment mereka."
+        title="MEGA ASSESSMENT CENTER (MAC)"
+        subtitle="Pilih member yang pernah kamu ajar untuk membuka MAC mereka."
         emptyLabel={
           loadingMembers ? "Loading..." : "Belum ada member yang tersedia."
         }
