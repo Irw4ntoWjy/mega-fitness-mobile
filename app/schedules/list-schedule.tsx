@@ -1,21 +1,46 @@
+import { getScheduleImageList } from "@/app/api/schedule-image";
 import ImageZoomModal from "@/components/ImageZoomModal/image-zoom-modal";
 import {
-  DUMMY_SCHEDULE_IMAGES,
   ScheduleImageCard,
   toUri,
 } from "@/components/ScheduleImages/schedule-images";
 import { BackgroundGlow } from "@/components/Theme/background";
+import { ScheduleImage } from "@/type/schedule-image";
 import { router } from "expo-router";
 import { ChevronLeft, Search } from "lucide-react-native";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 
 // Full schedule list (search by caption only), opened from the home section.
 export default function ListSchedules() {
-  // ponytail: dummy until /schedule-image/list replaces DUMMY_SCHEDULE_IMAGES.
-  const images = DUMMY_SCHEDULE_IMAGES;
+  const [images, setImages] = useState<ScheduleImage[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [zoomUri, setZoomUri] = useState<string | null>(null);
+
+  const fetchScheduleImages = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await getScheduleImageList({ q: "", page: 1, limit: -1 });
+      if (res.success && res.data) setImages(res.data.data ?? []);
+    } catch (error) {
+      console.log("Error fetching schedule images:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchScheduleImages();
+  }, [fetchScheduleImages]);
+
+  // pull-to-refresh
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchScheduleImages();
+    setRefreshing(false);
+  }, [fetchScheduleImages]);
 
   const query = searchQuery.trim().toLowerCase();
   const visible = query
@@ -50,6 +75,8 @@ export default function ListSchedules() {
       <FlatList
         data={visible}
         keyExtractor={(img) => img.schedule_image_id}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         numColumns={2}
         columnWrapperStyle={{ justifyContent: "space-between" }}
         contentContainerStyle={{
@@ -61,12 +88,14 @@ export default function ListSchedules() {
           <ScheduleImageCard
             img={item}
             className="w-[48%]"
-            onPress={() => setZoomUri(toUri(item.cover_image))}
+            onPress={() =>
+              setZoomUri(item.cover_image && toUri(item.cover_image))
+            }
           />
         )}
         ListEmptyComponent={
           <Text className="mt-10 text-center text-gray-500">
-            No schedules found.
+            {loading ? "Loading..." : "No schedules found."}
           </Text>
         }
       />

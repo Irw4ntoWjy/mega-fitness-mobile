@@ -1,17 +1,14 @@
 import { fetcher } from "@/lib/fetcher";
+import { buildListPayload } from "@/type/pagination";
+import { ScheduleImagePagination } from "@/type/schedule-image";
 
-export type ScheduleImage = {
-  schedule_image_id: string;
-  cover_image: string;
-  caption: string | null;
-};
-
-export function getScheduleImageList() {
-  return fetcher<{ total_data: number; data: ScheduleImage[] }>(
-    "/schedule-image/list",
-    {
-      body: { q: "", page: 1, limit: -1 },
-      auth: true,
-    },
-  );
+export function getScheduleImageList(payload?: {
+  q?: string | null;
+  page?: number;
+  limit?: number;
+}) {
+  return fetcher<ScheduleImagePagination>("/schedule-image/list", {
+    body: buildListPayload(payload),
+    auth: true,
+  });
 }

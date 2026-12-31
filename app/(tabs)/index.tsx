@@ -9,6 +9,8 @@ import ZoomButton from "@/components/ImageZoomModal/zoom-button";
 import SnapCarousel from "@/components/Carousel/snap-carousel";
 import { getCommissionProgress } from "@/app/api/commission";
 import { getPackageList } from "@/app/api/package";
+import { getScheduleImageList } from "@/app/api/schedule-image";
+import { ScheduleImage } from "@/type/schedule-image";
 import { getPurchaseList, getPurchaseReminder } from "@/app/api/purchase";
 import { getSessionLogCount } from "@/app/api/session-log";
 import TermsModal from "@/components/auth/terms-and-condition-modal";
@@ -467,6 +469,22 @@ export default function Home() {
     }, [fetchBuyPackages]),
   );
 
+  const [scheduleImages, setScheduleImages] = useState<ScheduleImage[]>([]);
+  const fetchScheduleImages = useCallback(async () => {
+    try {
+      const res = await getScheduleImageList({ q: "", page: 1, limit: -1 });
+      if (res.success && res.data) setScheduleImages(res.data.data ?? []);
+    } catch (error) {
+      console.log("Error fetching schedule images:", error);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchScheduleImages();
+    }, [fetchScheduleImages]),
+  );
+
   const fetchActivePackagesTotal = useCallback(async () => {
     if (isTrainer) return;
     if (!customerProfileId) return;
@@ -655,6 +673,7 @@ export default function Home() {
     await Promise.all([
       loadAccountDetail(),
       fetchBuyPackages(),
+      fetchScheduleImages(),
       fetchActivePackagesTotal(),
       fetchSessionLogCount(),
       fetchPurchaseReminders(),
@@ -664,6 +683,7 @@ export default function Home() {
   }, [
     loadAccountDetail,
     fetchBuyPackages,
+    fetchScheduleImages,
     fetchActivePackagesTotal,
     fetchSessionLogCount,
     fetchPurchaseReminders,
@@ -1660,7 +1680,16 @@ export default function Home() {
             </SnapCarousel>
           )}
 
-          <ScheduleImages />
+          <ScheduleImages
+            images={scheduleImages}
+            empty={
+              <EmptySection
+                icon={CalendarDays}
+                title="No schedules yet"
+                text="Class schedules will appear here."
+              />
+            }
+          />
 
           <View className="flex flex-row justify-between">
             <Text className="text-2xl font-bold text-slate-800 mb-4 mx-5">
